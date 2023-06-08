@@ -2442,6 +2442,9 @@ btrMgr_StartAudioStreamingOut (
         return eBTRMgrFailure;
     }
 
+    /* Populate the currently Paired Devices.*/
+    BTRMGR_GetPairedDevices (aui8AdapterIdx, &gListOfPairedDevices);
+
     lenBtrCoreRet = BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, ahBTRMgrDevHdl, &lenBTRCoreDevTy, &lenBTRCoreDevCl);
     BTRMGRLOG_DEBUG ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBTRCoreDevTy, lenBTRCoreDevCl);
 
