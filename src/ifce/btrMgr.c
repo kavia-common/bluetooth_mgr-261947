@@ -4459,10 +4459,11 @@ BTRMGR_UnpairDevice (
     else {
         int j;
         for (j = 0; j <= gListOfPairedDevices.m_numOfDevices; j++) {
-             if (ahBTRMgrDevHdl == gListOfPairedDevices.m_deviceProperty[j].m_deviceHandle) {
-                 BTRMGRLOG_INFO ("Unpaired Successfully -  %llu - Name -  %s\n",ahBTRMgrDevHdl,gListOfPairedDevices.m_deviceProperty[j].m_name);
-                 break;
-             }
+            if (ahBTRMgrDevHdl == gListOfPairedDevices.m_deviceProperty[j].m_deviceHandle) {
+                BTRMGRLOG_INFO ("Unpaired Successfully -  %llu - Name -  %s\n",ahBTRMgrDevHdl,gListOfPairedDevices.m_deviceProperty[j].m_name);
+                lstEventMessage.m_pairedDevice.m_isConnected = 0;
+                break;
+            }
         }   
         lenBtrMgrResult = BTRMGR_RESULT_SUCCESS;
         lBtMgrOutEvent  = BTRMGR_EVENT_DEVICE_UNPAIRING_COMPLETE;
@@ -7773,6 +7774,11 @@ btrMgr_DeviceStatusCb (
                 lstEventMessage.m_discoveredDevice.m_deviceType         = (p_StatusCB->eDeviceType == enBTRCoreHID) ? BTRMGR_DEVICE_TYPE_HID : lBtrMgrDevType;
                 lstEventMessage.m_discoveredDevice.m_isPairedDevice     = p_StatusCB->isPaired;
                 lstEventMessage.m_discoveredDevice.m_ui32DevClassBtSpec = p_StatusCB->ui32DevClassBtSpec;
+
+                if (p_StatusCB->eDevicePrevState == enBTRCoreDevStConnected) {
+                    lstEventMessage.m_discoveredDevice.m_isConnected = 1;
+                }
+
                 strncpy(lstEventMessage.m_discoveredDevice.m_name, p_StatusCB->deviceName,
                             strlen(p_StatusCB->deviceName) < BTRMGR_NAME_LEN_MAX ? strlen (p_StatusCB->deviceName) : BTRMGR_NAME_LEN_MAX - 1);
                 strncpy(lstEventMessage.m_discoveredDevice.m_deviceAddress, p_StatusCB->deviceAddress,
@@ -7885,7 +7891,7 @@ btrMgr_DeviceStatusCb (
                     if ((lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID) ||
                         (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID_GAMEPAD)) {
                         lstEventMessage.m_pairedDevice.m_deviceType = BTRMGR_DEVICE_TYPE_HID;
-                        BTRMGRLOG_WARN ("\n Sending Event for HID ");
+                        BTRMGRLOG_WARN ("Sending Event for HID \n");
                         btrMgr_SetDevConnected(lstEventMessage.m_pairedDevice.m_deviceHandle, 1);
                     }
                     else if ((lstEventMessage.m_pairedDevice.m_deviceType != BTRMGR_DEVICE_TYPE_TILE) &&
