@@ -603,7 +603,10 @@ btrMgr_CheckHidGamePadServiceAvailability (
     /* We shall make this api generic and macro defined tr181 params as we start to enable diff services based on RFC */
     WDMP_STATUS status = getRFCParameter("BTRMGR", "Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.BTR.GamePad.Enable", &param);
 
-    if (status == WDMP_SUCCESS) {
+    if (status == WDMP_SUCCESS || status == WDMP_ERR_DEFAULT_VALUE) {
+        if(status == WDMP_ERR_DEFAULT_VALUE){
+            BTRMGRLOG_INFO ("getRFCParameter : Default value\n");
+        }
         BTRMGRLOG_DEBUG ("name = %s, type = %d, value = %s\n", param.name, param.type, param.value);
 
         if (!strncmp(param.value, "true", strlen("true"))) {
