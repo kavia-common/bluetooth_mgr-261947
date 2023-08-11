@@ -142,6 +142,8 @@ static BTRMgrDeviceHandle               ghBTRMgrDevHdlLastConnected = 0;
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlLastDisconnected = 0;
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlLastPaired    = 0;
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlCurStreaming  = 0;
+static BTRMgrDeviceHandle               ghBTRMgrDevHdlStreamStartUp = 0;
+
 static BTRMGR_DiscoveryHandle_t         ghBTRMgrDiscoveryHdl;
 static BTRMGR_DiscoveryHandle_t         ghBTRMgrBgDiscoveryHdl;
 
@@ -852,7 +854,7 @@ btrMgr_SetDisconnDevHoldOffTimer (
 ) {
     tBTRCoreDevId lBTRCoreDevId = aBTRCoreDevId;
 
-    GSource* source = g_timeout_source_new(1000);
+    GSource* source = g_timeout_source_new(5000);
     g_source_set_priority(source, G_PRIORITY_DEFAULT);
     g_source_set_callback(source, btrmgr_DisconnectDeviceTimerCb, (gpointer)&lBTRCoreDevId, NULL);
 
@@ -2415,7 +2417,7 @@ btrMgr_StartAudioStreamingOut (
         return eBTRMgrSuccess;
     }
 
-
+    ghBTRMgrDevHdlStreamStartUp = ahBTRMgrDevHdl;
     if ((ghBTRMgrDevHdlCurStreaming != 0) && (ghBTRMgrDevHdlCurStreaming != ahBTRMgrDevHdl)) {
 
         BTRMGRLOG_WARN ("Its already streaming out. lets stop this and start on other device \n");
@@ -2428,6 +2430,7 @@ btrMgr_StartAudioStreamingOut (
             if ((lenBtrMgrResult = BTRMGR_StopAudioStreamingOut(aui8AdapterIdx, ghBTRMgrDevHdlCurStreaming)) != BTRMGR_RESULT_SUCCESS) {
                 BTRMGRLOG_ERROR ("This device is being Connected n Playing. Failed to stop Playback.-Out\n");
                 BTRMGRLOG_ERROR ("Failed to stop streaming at the current device..\n");
+                ghBTRMgrDevHdlStreamStartUp = 0;
                 return lenBtrMgrResult;
             }
         }
@@ -2436,6 +2439,7 @@ btrMgr_StartAudioStreamingOut (
             if ((lenBtrMgrResult = BTRMGR_StopAudioStreamingIn(aui8AdapterIdx, ghBTRMgrDevHdlCurStreaming)) != BTRMGR_RESULT_SUCCESS) {
                 BTRMGRLOG_ERROR ("This device is being Connected n Playing. Failed to stop Playback.-In\n");
                 BTRMGRLOG_ERROR ("Failed to stop streaming at the current device..\n");
+                ghBTRMgrDevHdlStreamStartUp = 0;
                 return lenBtrMgrResult;
             }
         }
@@ -2445,12 +2449,14 @@ btrMgr_StartAudioStreamingOut (
     MEMSET_S(&listOfPDevices, sizeof(listOfPDevices), 0, sizeof(listOfPDevices));
     if ((lenBtrCoreRet = BTRCore_GetListOfPairedDevices(ghBTRCoreHdl, &listOfPDevices)) != enBTRCoreSuccess) {
         BTRMGRLOG_ERROR ("Failed to get the paired devices list\n");
+        ghBTRMgrDevHdlStreamStartUp = 0;
         return eBTRMgrFailure;
     }
 
 
     if (!listOfPDevices.numberOfDevices) {
         BTRMGRLOG_ERROR ("No device is paired yet; Will not be able to play at this moment\n");
+        ghBTRMgrDevHdlStreamStartUp = 0;
         return eBTRMgrFailure;
     }
 
@@ -2465,6 +2471,7 @@ btrMgr_StartAudioStreamingOut (
 
     if (!isFound) {
         BTRMGRLOG_ERROR ("Failed to find this device in the paired devices list\n");
+        ghBTRMgrDevHdlStreamStartUp = 0;
         return eBTRMgrFailure;
     }
 
@@ -2495,12 +2502,14 @@ btrMgr_StartAudioStreamingOut (
 
         if (lenBtrCoreRet != enBTRCoreSuccess) {
             BTRMGRLOG_ERROR ("Device Not Connectable\n");
+            ghBTRMgrDevHdlStreamStartUp = 0;
             return eBTRMgrFailure;
         }
         else if (((btrMgr_IsDevConnected(listOfPDevices.devices[i].tDeviceId) == 1) ||
                   (ghBTRMgrDevHdlCurStreaming == listOfPDevices.devices[i].tDeviceId)) &&
                   (ghBTRMgrDevHdlLastConnected == listOfPDevices.devices[i].tDeviceId)) {
             BTRMGRLOG_INFO ("Device Already Connected and Streaming = %lld\n", listOfPDevices.devices[i].tDeviceId);
+            ghBTRMgrDevHdlStreamStartUp = 0;
             return eBTRMgrSuccess;
         }
     }
@@ -2561,6 +2570,7 @@ btrMgr_StartAudioStreamingOut (
                     if ((lenBtrMgrRet = btrMgr_StartCastingAudio(deviceFD, deviceWriteMTU, deviceDelay, lenBtrCoreDevOutMType, lpstBtrCoreDevOutMCodecInfo,listOfPDevices.devices[i].tDeviceId,ProfileStr)) == eBTRMgrSuccess) {
                         ghBTRMgrDevHdlCurStreaming = listOfPDevices.devices[i].tDeviceId;
                         BTRMGRLOG_INFO("Streaming Started.. Enjoy the show..! :)\n");
+                        ghBTRMgrDevHdlStreamStartUp = 0;
 
                         if (BTRCore_SetDeviceDataAckTimeout(ghBTRCoreHdl, BTMGR_FLUSH_TIMEOUT_INTERVAL_MS) != enBTRCoreSuccess) {
                             BTRMGRLOG_WARN ("Failed to set timeout for Audio drop. EXPECT AV SYNC ISSUES!\n");
@@ -2649,7 +2659,7 @@ btrMgr_StartAudioStreamingOut (
             //TODO: Some error specific event to XRE
         }
     }
-
+    ghBTRMgrDevHdlStreamStartUp = 0;
     return lenBtrMgrRet;
 }
 #endif
@@ -7578,11 +7588,16 @@ btrmgr_DisconnectDeviceTimerCb (
 
     gAuthDisconnDevTimeOutRef = 0; // TODO: Is this really required ? Should we call btrMgr_ClearDisconnDevHoldOffTimer to perform g_source_destroy
                                    // Can we even call a g_source_destroy from the context of the timer Cb associated with the same Id/Ref ?
-
-    if (BTRCore_DisconnectDevice (ghBTRCoreHdl, aBTRCoreDevId, lenBTRCoreDeviceType) != enBTRCoreSuccess) {
-        BTRMGRLOG_ERROR ("Post Device disconnect Cb timeout Failed!\n");
+    if (ghBTRMgrDevHdlCurStreaming != aBTRCoreDevId && ghBTRMgrDevHdlStreamStartUp != aBTRCoreDevId) //check device hasn't started streaming since timer was set ( don't want to disconnect incorrectly)
+    {
+        if (BTRCore_DisconnectDevice (ghBTRCoreHdl, aBTRCoreDevId, lenBTRCoreDeviceType) != enBTRCoreSuccess) {
+            BTRMGRLOG_ERROR ("Post Device disconnect Cb timeout Failed!\n");
+        }
     }
-
+    else 
+    {
+        BTRMGRLOG_INFO("Not disconnecting device, as device has started streaming or is starting up streaming\n");
+    }
     return FALSE;
 }
 
@@ -8659,7 +8674,7 @@ btrMgr_ConnectionInAuthenticationCb (
     }
     else if ((apstConnCbInfo->stKnownDevice.enDeviceType == enBTRCore_DC_HID_Keyboard)      ||
              (apstConnCbInfo->stKnownDevice.enDeviceType == enBTRCore_DC_HID_Mouse)         ||
-             (apstConnCbInfo->stKnownDevice.enDeviceType == enBTRCore_DC_HID_MouseKeyBoard) ||
+             (apstConnCbInfo->stKnownDevice.enDeviceType == enBTRCore_DC_HID_MouseKeyBoard) || 
              (apstConnCbInfo->stKnownDevice.enDeviceType == enBTRCore_DC_HID_AudioRemote)   ||
              (apstConnCbInfo->stKnownDevice.enDeviceType == enBTRCore_DC_HID_Joystick)      ||
              (apstConnCbInfo->stKnownDevice.enDeviceType == enBTRCore_DC_HID_GamePad)) {
