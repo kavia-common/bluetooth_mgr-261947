@@ -72,12 +72,13 @@
 #define BTRMGR_DISCOVERY_HOLD_OFF_TIME      120
 #define BTRMGR_UNITACTIVATION_STATUS_CHECK_TIME_INTERVAL 20
 
-#define BTRMGR_BATTERY_DISCOVERY_TIMEOUT            360
-#define BTRMGR_BATTERY_DISCOVERY_TIME_INTERVAL      30
-#define BTRMGR_PAIRING_MAX_WAIT_TIME                10
-#define BTRMGR_BATTERY_CONNECT_TIME_INTERVAL        15
-#define BTRMGR_BATTERY_START_NOTIFY_TIME_INTERVAL   20
-#define MAX_FIRMWARE_FILES                          5
+#define BTRMGR_BATTERY_DISCOVERY_TIMEOUT             360
+#define BTRMGR_BATTERY_DISCOVERY_TIME_INTERVAL       30
+#define BTRMGR_PAIRING_MAX_WAIT_TIME                 10
+#define BTRMGR_BATTERY_CONNECT_TIME_INTERVAL         15
+#define BTRMGR_BATTERY_START_NOTIFY_TIME_INTERVAL    20
+#define MAX_FIRMWARE_FILES                           5
+#define BTRMGR_DISCONNECT_CLEAR_STATUS_TIME_INTERVAL 5
 
 #define BTMGR_FLUSH_TIMEOUT_INTERVAL_MS 100
 
@@ -138,6 +139,7 @@ static tBTRCoreHandle                   ghBTRCoreHdl                = NULL;
 static tBTRMgrPIHdl                     ghBTRMgrPiHdl               = NULL;
 static tBTRMgrSDHdl                     ghBTRMgrSdHdl               = NULL;
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlLastConnected = 0;
+static BTRMgrDeviceHandle               ghBTRMgrDevHdlLastDisconnected = 0;
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlLastPaired    = 0;
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlCurStreaming  = 0;
 static BTRMGR_DiscoveryHandle_t         ghBTRMgrDiscoveryHdl;
@@ -166,6 +168,7 @@ static volatile guint                   gTimeOutRef                 = 0;
 static volatile guint                   gConnPwrStChangeTimeOutRef  = 0;
 static volatile guint                   gConnPairCompRstTimeOutRef  = 0;
 static volatile guint                   gAuthDisconnDevTimeOutRef   = 0;
+static volatile guint                   gDisconnTimeoutRef          = 0;
 static volatile unsigned int            gIsAdapterDiscovering       = 0;
 static volatile guint                   deviceActstChangeTimeOutRef = 0;
 
@@ -287,6 +290,9 @@ static inline void btrMgr_SetDiscoveryHoldOffTimer(unsigned char aui8AdapterIdx)
 static inline void btrMgr_ClearDisconnDevHoldOffTimer(void);
 static inline void btrMgr_SetDisconnDevHoldOffTimer(tBTRCoreDevId aBTRCoreDevId);
 
+static inline void btrMgr_SetDisconnectStatusHoldOffTimer (void);
+static inline void btrMgr_ClearDisconnectStatusHoldOffTimer (void);
+
 #ifdef LE_MODE
 static inline void btrMgr_CheckFirmwareVersionHoldOffTimer(void);
 static inline void btrMgr_StartBatteryFirmwareUpgradeHoldOffTimer(void);
@@ -368,6 +374,7 @@ static gboolean btrMgr_DiscoveryHoldOffTimerCb (gpointer gptr);
 static gboolean btrMgr_ConnPwrStChangeTimerCb (gpointer gptr);
 static gboolean btrMgr_PairCompleteRstTimerCb (gpointer gptr);
 static gboolean btrmgr_DisconnectDeviceTimerCb (gpointer gptr);
+static gboolean btrMgr_CheckDisconnectionStatus (gpointer gptr);
 
 #ifndef LE_MODE
 static eBTRMgrRet btrMgr_ACDataReadyCb (void* apvAcDataBuf, unsigned int aui32AcDataLen, void* apvUserData);
@@ -817,6 +824,25 @@ btrMgr_ClearDisconnDevHoldOffTimer (
         BTRMGRLOG_DEBUG ("Cancelling previous Disconnect hold off TimeOut Session : %u\n", gAuthDisconnDevTimeOutRef);
         g_source_destroy(g_main_context_find_source_by_id(gmainContext, gAuthDisconnDevTimeOutRef));
         gAuthDisconnDevTimeOutRef = 0;
+    }
+}
+
+static inline void
+btrMgr_SetDisconnectStatusHoldOffTimer (void)
+{
+    GSource* source = g_timeout_source_new(BTRMGR_DISCONNECT_CLEAR_STATUS_TIME_INTERVAL * 1000);
+    g_source_set_priority(source, G_PRIORITY_DEFAULT);
+    g_source_set_callback(source, (GSourceFunc)btrMgr_CheckDisconnectionStatus, NULL, NULL);
+    gDisconnTimeoutRef = g_source_attach(source,(void *)gmainContext);
+    BTRMGRLOG_INFO("Disconnection clear status timeout - %u TimeOutRef - %u\n",BTRMGR_DISCONNECT_CLEAR_STATUS_TIME_INTERVAL,gDisconnTimeoutRef);
+}
+
+static inline void
+btrMgr_ClearDisconnectStatusHoldOffTimer (void)
+{
+    if (gDisconnTimeoutRef) {
+        BTRMGRLOG_DEBUG ("Cancelling Disconnect Status HoldOff Timer Session : %u\n",gDisconnTimeoutRef);
+        g_source_destroy(g_main_context_find_source_by_id(gmainContext,gDisconnTimeoutRef));
     }
 }
 
@@ -4731,6 +4757,12 @@ BTRMGR_DisconnectFromDevice (
         for (j = 0; j <= gListOfPairedDevices.m_numOfDevices; j++) {
              if (ahBTRMgrDevHdl == gListOfPairedDevices.m_deviceProperty[j].m_deviceHandle) {
                  BTRMGRLOG_INFO ("Disconnected Successfully -  %llu - Name -  %s\n",ahBTRMgrDevHdl,gListOfPairedDevices.m_deviceProperty[j].m_name);
+                 /* Took the disconnected device handle before the confirmation of disconnection
+                  * because the incoming connection of gamepad is received very early on the
+                  * disconnection process.
+                  */
+                 ghBTRMgrDevHdlLastDisconnected = ahBTRMgrDevHdl;
+                 btrMgr_SetDisconnectStatusHoldOffTimer();
                  break;
              }
         }
@@ -7519,6 +7551,15 @@ btrMgr_DiscoveryHoldOffTimerCb (
     return FALSE;
 }
 
+static gboolean btrMgr_CheckDisconnectionStatus (gpointer user_data)
+{
+    /* Making the device id as 0 after 10 secs of disconnect */
+    BTRMGRLOG_INFO("Resetting the disconnect status \n");
+    ghBTRMgrDevHdlLastDisconnected = 0;
+    btrMgr_ClearDisconnectStatusHoldOffTimer();
+    return G_SOURCE_REMOVE;
+}
+
 static gboolean
 btrmgr_DisconnectDeviceTimerCb (
     gpointer    gptr
@@ -7878,7 +7919,7 @@ btrMgr_DeviceStatusCb (
                 }
 #endif
             }
-            else if (enBTRCoreDevStInitialized != p_StatusCB->eDevicePrevState) {
+            else if (enBTRCoreDevStInitialized != p_StatusCB->eDevicePrevState && p_StatusCB->deviceId != ghBTRMgrDevHdlLastDisconnected) {
                 btrMgr_MapDevstatusInfoToEventInfo ((void*)p_StatusCB, &lstEventMessage, BTRMGR_EVENT_DEVICE_CONNECTION_COMPLETE);
                 lstEventMessage.m_pairedDevice.m_isConnected = 1;
 
@@ -8635,7 +8676,8 @@ btrMgr_ConnectionInAuthenticationCb (
         /* PairedList updation is necessary for Connect event than Disconnect event */
         BTRMGR_GetPairedDevices (gDefaultAdapterContext.adapter_number, &gListOfPairedDevices);
 
-        if (btrMgr_GetDevPaired(apstConnCbInfo->stKnownDevice.tDeviceId)) {
+        if (btrMgr_GetDevPaired(apstConnCbInfo->stKnownDevice.tDeviceId) &&
+            (ghBTRMgrDevHdlLastDisconnected != apstConnCbInfo->stKnownDevice.tDeviceId)) {
             BTRMGR_EventMessage_t lstEventMessage;
 
             MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
@@ -8663,7 +8705,6 @@ btrMgr_ConnectionInAuthenticationCb (
 
                 gEventRespReceived = 0;
             }
-
             BTRMGRLOG_WARN ("Incoming Connection accepted - %d\n", *api32ConnInAuthResp);
         }
         else {
