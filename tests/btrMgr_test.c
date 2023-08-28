@@ -28,24 +28,7 @@
 
 #include "safec_lib.h"
 
-/* Tile Specific TOA msg feilds */
-# define _1_BYTE_TOA_CID                    "00"
-# define _4_BYTE_TOA_SESSION_TOKEN          "00000000"
-# define _14_BYTE_TOA_RAND_A                "0000000000000000000000000000"
-# define _14_BYTE_TOA_MSG_PAYLOAD           "0000000000000000000000000000"
-# define _14_BYTE_TOA_SONG_PAYLOAD          "020103"
-# define _4_BYTE_TOA_MIC                    "00000000"
-
-# define _1_BYTE_TOA_CMD_OPEN_CHANNEL       "10"
-# define _1_BYTE_TOA_CMD_READY              "12"
-# define _1_BYTE_TOA_CMD_SONG_PLAY          "05"
-
-# define _1_BYTE_TOA_RSP_OPEN_CHANNEL       "12"
-# define _1_BYTE_TOA_RSP_READY              "01"
-
 volatile int           wait                  = 1;
-volatile unsigned char gReceivedNotification = 0;
-char gNotificationData[BTRMGR_MAX_STR_LEN]   = "\0";
 int     uselection    = 0;
 int     cliDisabled   = 0;
 int     cliArgCounter = 0;
@@ -125,7 +108,6 @@ static void printOptions (void)
 #ifndef LE_MODE
     printf ("37. Set StreamOut Type Auxiliary\n");
 #endif
-    printf ("40. Ring A Tile (Just for POC)\n");
 #ifndef LE_MODE
     printf ("41. (RFC)Set AudioIn - Enabled/Disabled\n");
     printf ("42. Set AudioIn - Enabled/Disabled\n");
@@ -199,7 +181,6 @@ static void printOptionsCli (void)
 #ifndef LE_MODE
     printf ("37. Set StreamOut Type Auxiliary\n Usage: btrMgrTest 37\n");
 #endif
-    printf ("40. Ring A Tile (Just for POC)\n");
     printf ("55. Quit\n");
     printf ("\n\n");
 
@@ -488,11 +469,7 @@ BTRMGR_Result_t eventCallback (BTRMGR_EventMessage_t event)
         printf("\tRecieved %s Event from BTRMgr\n", getEventAsString(event.m_eventType));
         printf("\tDevice %s Op Information\n", event.m_deviceOpInfo.m_name);
         printf("\tUUID is %s\n", event.m_deviceOpInfo.m_uuid);
-        if (BTRMGR_DEVICE_TYPE_TILE == event.m_deviceOpInfo.m_deviceType)
-        {
-            printf("\t%s\n", event.m_deviceOpInfo.m_notifyData);
-        }
-        else if(BTRMGR_LE_OP_WRITE_VALUE == event.m_deviceOpInfo.m_leOpType)
+        if(BTRMGR_LE_OP_WRITE_VALUE == event.m_deviceOpInfo.m_leOpType)
         {
             printf("\t%s\n", event.m_deviceOpInfo.m_writeData);
             {
@@ -1285,73 +1262,6 @@ int main(int argc, char *argv[])
                 }
                 break;
 #endif
-            case 40:
-                {
-                  /*Connect to Device */
-                  /*Notify to Tile Device in char: 9d410019-35d6-f4dd-ba60-e7bd8dc491c0 */
-                  /*Wrire to Tile Device in char: 9d410018-35d6-f4dd-ba60-e7bd8dc491c0 */
-                    handle = 0;
-                    printf ("Please Enter the Tile device Handle number of the device that you want to Connect \t: ");
-                    handle = getDeviceSelection();
-
-                    rc = BTRMGR_ConnectToDevice(0, handle, BTRMGR_DEVICE_OP_TYPE_LE);
-                    if (BTRMGR_RESULT_SUCCESS != rc)
-                        printf ("failed\n");
-                    else
-                    {
-                        sleep(3);
-                        printf ("\nSuccessfully connected to Tile device.\n");
-                        /*Notify to Tile Device in char: 9d410019-35d6-f4dd-ba60-e7bd8dc491c0 */
-                        {
-                            char res[BTRMGR_MAX_STR_LEN] = "\0";
-                            char notifyUuid[] = "9d410019-35d6-f4dd-ba60-e7bd8dc491c0";
-                            char arg[BTRMGR_MAX_STR_LEN] = "\0";
-                            rc = BTRMGR_PerformLeOp (0, handle, notifyUuid, BTRMGR_LE_OP_START_NOTIFY, arg, res);
-                            if (BTRMGR_RESULT_SUCCESS != rc)
-                                printf ("[%d]Failed to set notify.\n", __LINE__);
-                            else
-                            {
-                                printf ("\nSuccessfully set notification. \n" );
-                                sleep(3);
-                                /*Wrire to Tile Device in char: 9d410018-35d6-f4dd-ba60-e7bd8dc491c0 */
-                                char writeCharUuid[] = "9d410018-35d6-f4dd-ba60-e7bd8dc491c0";
-                                char wValue_TOA_CMD_OPEN_CHANNEL[] = "0000000000100000000000000000000000000000";
-                                char wValue_TOA_CMD_READY[] = "0212000000000000000000000000000000000000";
-                                char wValue_TOA_CMD_SONG[] = "020502010300000000";
-
-                                rc = BTRMGR_PerformLeOp (0, handle, writeCharUuid, BTRMGR_LE_OP_WRITE_VALUE, wValue_TOA_CMD_OPEN_CHANNEL, res);
-                                if (BTRMGR_RESULT_SUCCESS != rc) {
-                                    printf ("[%d]Failed to set TOA_CMD_OPEN_CHANNEL.\n", __LINE__);
-                                }
-                                else {
-                                    printf ("\nSuccessfully set TOA_CMD_OPEN_CHANNEL. \n" );
-                                    sleep(3);
-                                    /* @TODO: On write, need to listen notify response and parse the message to get CID */
-                                    rc = BTRMGR_PerformLeOp (0, handle, writeCharUuid, BTRMGR_LE_OP_WRITE_VALUE, wValue_TOA_CMD_READY, res);
-                                    if (BTRMGR_RESULT_SUCCESS != rc) {
-                                        printf ("[%d]Failed to set TOA_CMD_READY.\n", __LINE__);
-                                    }
-                                    else
-                                    {
-                                        printf ("\nSuccessfully set TOA_CMD_OPEN_READY. \n" );
-                                        sleep(3);
-                                        /* @TODO: On write, need to listen notify response and parse the message to get CID */
-                                        rc = BTRMGR_PerformLeOp (0, handle, writeCharUuid, BTRMGR_LE_OP_WRITE_VALUE, wValue_TOA_CMD_SONG, res);
-                                        if (BTRMGR_RESULT_SUCCESS != rc) {
-                                            printf ("[%d]Failed to set TOA_CMD_SONG.\n", __LINE__);
-                                        }
-                                        else
-                                        {
-                                            printf ("\nSuccessfully set TOA_CMD_SONG. \n" );
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    BTRMGR_DisconnectFromDevice(0, handle);
-                }
-                break;
 #ifndef LE_MODE
             case 41:
                 {
