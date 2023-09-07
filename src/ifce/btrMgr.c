@@ -1416,7 +1416,10 @@ btrMgr_ConnectBackToDevice(
     {
         BTRMGRLOG_ERROR("Could not create thread to reconnect to device\n");
         free(deviceConnectionHdl);
+        return 0;
     }
+    g_thread_unref(pReconnectThread);
+    /* coverity[leaked_storage] - memory is freed in pointer callback (thread was successfully created)*/
     return 1;
 }
 #endif
