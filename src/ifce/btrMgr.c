@@ -4876,7 +4876,6 @@ BTRMGR_GetConnectedDevices (
             for (i = 0; i < lstBtrCoreListOfPDevices.numberOfDevices; i++) {
                 if ((lstBtrCoreListOfPDevices.devices[i].bDeviceConnected) && (pConnectedDevices->m_numOfDevices < BTRMGR_DEVICE_COUNT_MAX)) {
                    lpstBtrMgrPDevice = &pConnectedDevices->m_deviceProperty[pConnectedDevices->m_numOfDevices];
-
                    lpstBtrMgrPDevice->m_deviceType   = btrMgr_MapDeviceTypeFromCore(lstBtrCoreListOfPDevices.devices[i].enDeviceType);
                    lpstBtrMgrPDevice->m_deviceHandle = lstBtrCoreListOfPDevices.devices[i].tDeviceId;
 
@@ -4933,6 +4932,20 @@ BTRMGR_GetConnectedDevices (
                     if ( !lbDeviceFound ) {
                         lpstBtrMgrSDevice = &pConnectedDevices->m_deviceProperty[pConnectedDevices->m_numOfDevices];
 
+                        if ((lpstBtrMgrSDevice->m_isConnected == BTRMGR_DEVICE_TYPE_WEARABLE_HEADSET)  ||
+                        (lpstBtrMgrSDevice->m_isConnected == BTRMGR_DEVICE_TYPE_HANDSFREE)         ||
+                        (lpstBtrMgrSDevice->m_isConnected == BTRMGR_DEVICE_TYPE_LOUDSPEAKER)       ||
+                        (lpstBtrMgrSDevice->m_isConnected == BTRMGR_DEVICE_TYPE_HEADPHONES)        ||
+                        (lpstBtrMgrSDevice->m_isConnected == BTRMGR_DEVICE_TYPE_PORTABLE_AUDIO)    ||
+                        (lpstBtrMgrSDevice->m_isConnected == BTRMGR_DEVICE_TYPE_CAR_AUDIO)         ||
+                        (lpstBtrMgrSDevice->m_isConnected == BTRMGR_DEVICE_TYPE_HIFI_AUDIO_DEVICE) ){
+
+                            if (lpstBtrMgrSDevice->m_deviceHandle != ghBTRMgrDevHdlCurStreaming)
+                            {
+                                lbDeviceFound = FALSE;
+                                continue;
+                            }
+                        }
                         lpstBtrMgrSDevice->m_isConnected  = 1;
                         lpstBtrMgrSDevice->m_deviceHandle = lstBtrCoreListOfSDevices.devices[i].tDeviceId;
                         lpstBtrMgrSDevice->m_vendorID     = lstBtrCoreListOfSDevices.devices[i].ui32VendorId;
@@ -4950,7 +4963,7 @@ BTRMGR_GetConnectedDevices (
                         }
 
                         pConnectedDevices->m_numOfDevices++;
-                        BTRMGRLOG_TRACE ("Successfully obtained the connected device information from scanned list\n");
+                        BTRMGRLOG_INFO ("Successfully obtained the connected device information from scanned list\n");
                     }
                     lbDeviceFound = FALSE;
                 }
@@ -5132,6 +5145,7 @@ BTRMGR_StartAudioStreamingOut_StartUp (
     int                     numOfProfiles = 0;
     int                     deviceCount = 0;
     int                     isConnected = 0;
+    int                     lastConnected = 0;
 
     BTRMGR_PersistentData_t lstPersistentData;
     BTRMgrDeviceHandle      lDeviceHandle;
@@ -5161,8 +5175,9 @@ BTRMGR_StartAudioStreamingOut_StartUp (
             for (i32DeviceIdx = 0; i32DeviceIdx < deviceCount ; i32DeviceIdx++) {
                 lDeviceHandle   = lstPersistentData.profileList[i32ProfileIdx].deviceList[i32DeviceIdx].deviceId;
                 isConnected     = lstPersistentData.profileList[i32ProfileIdx].deviceList[i32DeviceIdx].isConnected;
+                lastConnected     = lstPersistentData.profileList[i32ProfileIdx].deviceList[i32DeviceIdx].lastConnected;
 
-                if (isConnected && lDeviceHandle) {
+                if ((lastConnected || isConnected) && lDeviceHandle) {
                     if(strcmp(lstPersistentData.profileList[i32ProfileIdx].profileId, BTRMGR_A2DP_SINK_PROFILE_ID) == 0) {
                         char                   lPropValue[BTRMGR_LE_STR_LEN_MAX] = {'\0'};
                         BTRMGR_SysDiagChar_t   lenDiagElement = BTRMGR_SYS_DIAG_POWERSTATE;
@@ -5187,6 +5202,10 @@ BTRMGR_StartAudioStreamingOut_StartUp (
                         else {
                             gIsAudOutStartupInProgress = BTRMGR_STARTUP_AUD_SKIPPED;
                         }
+                    }
+                    if (lastConnected)
+                    {
+                        ghBTRMgrDevHdlLastConnected = lDeviceHandle;
                     }
                 }
             }

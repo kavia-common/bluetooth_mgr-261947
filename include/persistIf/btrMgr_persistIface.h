@@ -52,6 +52,7 @@ typedef void* tBTRMgrPIHdl;
 typedef struct _stBTRMgrPersistDevice {
     unsigned long long deviceId;
     int isConnected;
+    int lastConnected;
 #ifdef RDKTV_PERSIST_VOLUME_SKY
     int Volume;
 #endif
@@ -94,6 +95,7 @@ typedef struct _BTRMGR_Profile_t {
     char profileId[BTRMGR_NAME_LEN_MAX];
     unsigned long long deviceId;
     int isConnect;
+    int lastConnected;
     int Volume;
 } BTRMGR_Profile_t;
 

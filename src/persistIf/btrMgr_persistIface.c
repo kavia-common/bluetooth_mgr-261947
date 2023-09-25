@@ -55,6 +55,7 @@ typedef struct _stBTRMgrPIHdl {
 /* Static Function Prototypes */
 static char* readPersistentFile (char*  fileContent);
 static void writeToPersistentFile (char* fileName,cJSON* profileData);
+static eBTRMgrRet BTRMgr_PI_SetLastConnectedDevice(unsigned long long int deviceID);
 
 /* Local Op Threads Prototypes*/
 
@@ -191,6 +192,7 @@ BTRMgr_PI_GetLEBeaconLimitingStatus (
     }
 
     STRCPY_S(persistentData->limitBeaconDetection ,sizeof(persistentData->limitBeaconDetection),limitDetection->valuestring);
+    cJSON_Delete(btData);
     return eBTRMgrSuccess;
 }
 
@@ -228,7 +230,7 @@ BTRMgr_PI_SetLEBeaconLimitingStatus (
         strcpy(limitDetection->valuestring, persistentData->limitBeaconDetection);
         writeToPersistentFile(BTRMGR_PERSISTENT_DATA_PATH, btData);
     }
-
+    cJSON_Delete(btData);
     return eBTRMgrSuccess;
 }
 
@@ -274,7 +276,7 @@ BTRMgr_PI_SetConnectionStatus (
                     // Get Device Details
                     cJSON *btDevices = cJSON_GetObjectItem(profile,"Devices");
                     deviceCount = cJSON_GetArraySize(btDevices);
-                    BTRMGRLOG_DEBUG ("Parsing device details, %d devices found for profile %s\n",deviceCount,profileId);
+                    BTRMGRLOG_INFO ("Parsing device details, %d devices found for profile %s\n",deviceCount,profileId);
                     for(dcount = 0; dcount<deviceCount; dcount++) {
                         char* deviceIdStored = NULL;
                         cJSON *device = cJSON_GetArrayItem(btDevices, dcount);
@@ -302,7 +304,11 @@ BTRMgr_PI_SetConnectionStatus (
         BTRMGRLOG_ERROR ("Could not able to get Profile Lists from JSON\n");
         return eBTRMgrFailure;
     }
-
+    if(persistentData->ConStatus)
+    {
+        BTRMgr_PI_SetLastConnectedDevice(deviceID); //update the last connected device
+    }
+    cJSON_Delete(btData);
     return eBTRMgrSuccess;
 }
 
@@ -375,7 +381,7 @@ BTRMgr_PI_GetVolume (
         BTRMGRLOG_ERROR ("Could not able to get Profile Lists from JSON\n");
         return eBTRMgrFailure;
     }
-
+    cJSON_Delete(btData);
     return eBTRMgrSuccess;
 }
 
@@ -458,7 +464,7 @@ BTRMgr_PI_SetVolume (
         BTRMGRLOG_ERROR ("Could not able to get Profile Lists from JSON\n");
         return eBTRMgrFailure;
     }
-
+    cJSON_Delete(btData);
     return eBTRMgrSuccess;
 }
 
@@ -491,6 +497,7 @@ BTRMgr_PI_GetMute (
     }
 
     STRCPY_S(persistentData->Mute , sizeof(persistentData->Mute), Mute->valuestring);
+    cJSON_Delete(btData);
     return eBTRMgrSuccess;
 }
 
@@ -527,7 +534,7 @@ BTRMgr_PI_SetMute (
         strcpy(Mute->valuestring, persistentData->Mute);
         writeToPersistentFile(BTRMGR_PERSISTENT_DATA_PATH, btData);
     }
-
+    cJSON_Delete(btData);
     return eBTRMgrSuccess;
 }
 #endif
@@ -621,6 +628,13 @@ BTRMgr_PI_GetAllProfiles (
                                     isConnect =  cJSON_GetObjectItem(device,"ConnectionStatus")->valueint;
 
                                 persistentData->profileList[pcount].deviceList[dcount].isConnected = isConnect;
+                                if (cJSON_GetObjectItem(device,"LastConnected"))
+                                {
+                                    persistentData->profileList[pcount].deviceList[dcount].lastConnected = cJSON_GetObjectItem(device,"LastConnected")->valueint;
+                                } else {
+                                    persistentData->profileList[pcount].deviceList[dcount].lastConnected = 0;
+                                }
+                                
                                 BTRMGRLOG_DEBUG ("Parsing device details, Device- %s, Status-%d, Profile-%s\n",deviceId,isConnect,profileId);
 
 #ifdef RDKTV_PERSIST_VOLUME_SKY
@@ -640,7 +654,7 @@ BTRMgr_PI_GetAllProfiles (
         BTRMGRLOG_ERROR ("Could not able to get Profile Lists from JSON\n");
         return eBTRMgrFailure;
     }
-
+    cJSON_Delete(btProfileData);
     return eBTRMgrSuccess;
 }
 
@@ -732,6 +746,10 @@ BTRMgr_PI_AddProfile (
     if(isObjectAdded) {
         BTRMGRLOG_DEBUG ("Writing changes to file -  %s \n",persistProfile->profileId);
         BTRMgr_PI_SetAllProfiles(hBTRMgrPiHdl,&piData);
+    }
+    if (persistProfile->isConnect)
+    {
+        BTRMgr_PI_SetLastConnectedDevice(persistProfile->deviceId); //update the last connected device
     }
 
     return eBTRMgrSuccess;
@@ -916,6 +934,89 @@ BTRMgr_PI_GetProfile (
     return eBTRMgrSuccess;
 }
 
+eBTRMgrRet BTRMgr_PI_SetLastConnectedDevice(unsigned long long int deviceID)
+{
+    char *persistent_file_content = NULL;
+    int profileCount = 0;
+    int deviceCount = 0;
+    int pcount = 0;
+    int dcount = 0;
+
+    persistent_file_content = readPersistentFile(BTRMGR_PERSISTENT_DATA_PATH);
+    if(persistent_file_content == NULL) {
+        // Seems like file is empty
+        return eBTRMgrFailure;
+    }
+    BTRMGRLOG_INFO("Attempting to set %lld to last connected device\n", deviceID);
+    cJSON *btData = cJSON_Parse(persistent_file_content);
+    free(persistent_file_content);
+    if(btData == NULL) {
+        // Corrupted JSON
+        BTRMGRLOG_ERROR ("Could not parse JSON data file - Corrupted JSON\n");
+        return eBTRMgrFailure;
+    }
+
+    cJSON *btProfiles = cJSON_GetObjectItem(btData,"Profiles");
+    if (btProfiles != NULL) {
+        // Read Profile details
+        profileCount = cJSON_GetArraySize(btProfiles);
+        BTRMGRLOG_DEBUG ("Successfully Parsed Persistent profile, Profile count = %d\n",profileCount);
+
+        for (pcount = 0; pcount < profileCount; pcount++ ) {
+            char* profileId = NULL;
+            cJSON *profile = cJSON_GetArrayItem(btProfiles, pcount);
+            if(cJSON_GetObjectItem(profile,"ProfileId")) {
+
+                profileId = cJSON_GetObjectItem(profile,"ProfileId")->valuestring;
+                BTRMGRLOG_INFO("%s - profileID - %s \n", profileId, BTRMGR_A2DP_SINK_PROFILE_ID);
+                if (!strcmp(BTRMGR_A2DP_SINK_PROFILE_ID, profileId)) {
+                    // Get Device Details
+                    cJSON *btDevices = cJSON_GetObjectItem(profile,"Devices");
+                    deviceCount = cJSON_GetArraySize(btDevices);
+                    BTRMGRLOG_INFO ("Parsing device details, %d devices found for profile %s\n",deviceCount,profileId);
+                    for(dcount = 0; dcount<deviceCount; dcount++) {
+                        char* deviceIdStored = NULL;
+                        cJSON *device = cJSON_GetArrayItem(btDevices, dcount);
+                        if(cJSON_GetObjectItem(device,"DeviceId")) {
+                            deviceIdStored = cJSON_GetObjectItem(device,"DeviceId")->valuestring;
+                            if((strtoll(deviceIdStored,NULL,10)) == deviceID) {
+                                BTRMGRLOG_DEBUG ("Appending object to JSON file %s, %u\n", deviceIdStored, 1);
+                                cJSON *LastConnected = cJSON_GetObjectItem(device,"LastConnected");
+                                if (LastConnected == NULL) {
+                                    cJSON_AddNumberToObject(device, "LastConnected", 1);
+                                    writeToPersistentFile(BTRMGR_PERSISTENT_DATA_PATH, btData);
+                                    BTRMGRLOG_TRACE ("Setting LastConnected success %u \n", 1);
+                                } else if (LastConnected->valueint == 0) {
+                                    cJSON_SetNumberValue(LastConnected, 1);
+                                    writeToPersistentFile(BTRMGR_PERSISTENT_DATA_PATH, btData);
+                                    BTRMGRLOG_TRACE ("Setting LastConnected success %u \n", 1);
+                                }
+                            } else  { //device is not last connected set LastConnected to 0
+                                BTRMGRLOG_DEBUG ("Appending object to JSON file %s, %u\n", deviceIdStored, 0);
+                                cJSON *LastConnected = cJSON_GetObjectItem(device,"LastConnected");
+                                if (LastConnected == NULL) {
+                                    cJSON_AddNumberToObject(device, "LastConnected", 0);
+                                    writeToPersistentFile(BTRMGR_PERSISTENT_DATA_PATH, btData);
+                                    BTRMGRLOG_TRACE ("Setting LastConnected success %u \n", 0);
+                                } else if (LastConnected->valueint ==1) {
+                                    cJSON_SetNumberValue(LastConnected, 0);
+                                    writeToPersistentFile(BTRMGR_PERSISTENT_DATA_PATH, btData);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        // Corrupted JSON
+        BTRMGRLOG_ERROR ("Could not able to get Profile Lists from JSON\n");
+        return eBTRMgrFailure;
+    }
+    cJSON_Delete(btData);
+    return eBTRMgrSuccess;
+
+}
 
 // Outgoing callbacks Registration Interfaces
 
