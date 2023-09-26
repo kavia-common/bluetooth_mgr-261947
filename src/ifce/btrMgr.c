@@ -77,8 +77,9 @@
 #define BTRMGR_PAIRING_MAX_WAIT_TIME                 10
 #define BTRMGR_BATTERY_CONNECT_TIME_INTERVAL         15
 #define BTRMGR_BATTERY_START_NOTIFY_TIME_INTERVAL    20
+#define BTRMGR_DEVICE_DISCONNECT_STATUS_TIME_INTERVAL 3
 #define MAX_FIRMWARE_FILES                           5
-#define BTRMGR_DISCONNECT_CLEAR_STATUS_TIME_INTERVAL 5
+#define BTRMGR_DISCONNECT_CLEAR_STATUS_TIME_INTERVAL 10
 
 #define BTMGR_FLUSH_TIMEOUT_INTERVAL_MS 100
 
@@ -139,6 +140,7 @@ static tBTRCoreHandle                   ghBTRCoreHdl                = NULL;
 static tBTRMgrPIHdl                     ghBTRMgrPiHdl               = NULL;
 static tBTRMgrSDHdl                     ghBTRMgrSdHdl               = NULL;
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlLastConnected = 0;
+static BTRMgrDeviceHandle               ghBTRMgrDevHdlDisConStatusCheck = 0;
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlLastDisconnected = 0;
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlLastPaired    = 0;
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlCurStreaming  = 0;
@@ -170,9 +172,11 @@ static volatile guint                   gTimeOutRef                 = 0;
 static volatile guint                   gConnPwrStChangeTimeOutRef  = 0;
 static volatile guint                   gConnPairCompRstTimeOutRef  = 0;
 static volatile guint                   gAuthDisconnDevTimeOutRef   = 0;
+static volatile guint                   gGetDevDisStatusTimeoutRef  = 0;
 static volatile guint                   gDisconnTimeoutRef          = 0;
 static volatile unsigned int            gIsAdapterDiscovering       = 0;
 static volatile guint                   deviceActstChangeTimeOutRef = 0;
+unsigned int                            CheckStatusRetryCount       = 0;
 
 static BTRMGR_DeviceOperationType_t     gBgDiscoveryType            = BTRMGR_DEVICE_OP_TYPE_UNKNOWN;
 #ifndef LE_MODE
@@ -287,6 +291,7 @@ static inline BTRMGR_DeviceOperationType_t btrMgr_GetDiscoveryDeviceType (BTRMGR
 //static inline BTRMGR_DiscoveryFilterHandle_t* btrMgr_GetDiscoveryFilter (BTRMGR_DiscoveryHandle_t*   ahdiscoveryHdl);
 
 static inline gboolean btrMgr_isTimeOutSet (void);
+static inline void btrMgr_SetDeviceDisStatusHoldOffTimer(void);
 static inline void btrMgr_ClearDiscoveryHoldOffTimer(void);
 static inline void btrMgr_SetDiscoveryHoldOffTimer(unsigned char aui8AdapterIdx);
 static inline void btrMgr_ClearDisconnDevHoldOffTimer(void);
@@ -372,6 +377,7 @@ static gpointer btrMgr_g_main_loop_Task (gpointer appvMainLoop);
 
 
 /* Incoming Callbacks Prototypes */
+static gboolean btrMgr_GetDeviceDisconnectStatusCb (gpointer gptr);
 static gboolean btrMgr_DiscoveryHoldOffTimerCb (gpointer gptr);
 static gboolean btrMgr_ConnPwrStChangeTimerCb (gpointer gptr);
 static gboolean btrMgr_PairCompleteRstTimerCb (gpointer gptr);
@@ -862,6 +868,20 @@ btrMgr_SetDisconnDevHoldOffTimer (
     g_source_unref(source);
 
     BTRMGRLOG_WARN ("DisconnectHoldOffTimeOut set to  1 second || TimeOutReference : %u\n", gAuthDisconnDevTimeOutRef);
+}
+
+static inline void
+btrMgr_SetDeviceDisStatusHoldOffTimer (
+   void
+) {
+   GSource* source = g_timeout_source_new(BTRMGR_DEVICE_DISCONNECT_STATUS_TIME_INTERVAL * 1000);
+   g_source_set_priority(source, G_PRIORITY_DEFAULT);
+   g_source_set_callback(source, btrMgr_GetDeviceDisconnectStatusCb , NULL, NULL);
+
+   gGetDevDisStatusTimeoutRef = g_source_attach(source, gmainContext);
+   g_source_unref(source);
+
+   BTRMGRLOG_INFO ("DeviceDisconnectStatusHoldOffTimeOut - %u TimeOutReference - %u\n",BTRMGR_DEVICE_DISCONNECT_STATUS_TIME_INTERVAL,gGetDevDisStatusTimeoutRef);
 }
 
 #ifdef LE_MODE
@@ -2374,6 +2394,10 @@ btrMgr_ConnectToDevice (
                 else {
                     btrMgr_SetDevConnected(ahBTRMgrDevHdl, 1);
                 }
+                if (ghBTRMgrDevHdlLastDisconnected == ahBTRMgrDevHdl) {
+                    BTRMGRLOG_INFO("Clearing the disconnected handle since the same device connected again\n");
+                    ghBTRMgrDevHdlLastDisconnected = 0;
+                }
             }
         }
     } while ((lenBtrMgrRet == eBTRMgrFailure) && (--ui32retryIdx));
@@ -2786,6 +2810,30 @@ btrMgr_MapUUIDtoDiagElement(
     else { lDiagChar = BTRMGR_SYS_DIAG_UNKNOWN; }
 
     return lDiagChar;
+}
+
+static gboolean btrMgr_GetDeviceDisconnectStatusCb(gpointer user_data)
+{
+    enBTRCoreDeviceType     lenBTRCoreDevTy = enBTRCoreSpeakers;
+    enBTRCoreDeviceClass    lenBTRCoreDevCl = enBTRCore_DC_Unknown;
+    enBTRCoreRet                lenBtrCoreRet   = enBTRCoreSuccess;
+    lenBtrCoreRet = BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, ghBTRMgrDevHdlDisConStatusCheck, &lenBTRCoreDevTy, &lenBTRCoreDevCl);
+    BTRMGRLOG_DEBUG ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBTRCoreDevTy, lenBTRCoreDevCl);
+
+    if (CheckStatusRetryCount < 3) {
+        if (enBTRCoreSuccess != BTRCore_GetDeviceDisconnected(ghBTRCoreHdl, ghBTRMgrDevHdlDisConStatusCheck, lenBTRCoreDevTy)) {
+            BTRMGRLOG_ERROR ("Failed to Disconnect from previous AudioIn connection(%llu)!\n", ghBTRMgrDevHdlDisConStatusCheck);
+	    CheckStatusRetryCount++;
+        } else {
+	    BTRMGRLOG_INFO ("Disconnected successfully\n");
+	    btrMgr_ClearDisconnDevHoldOffTimer();
+	    return G_SOURCE_REMOVE;
+        }
+    } else {
+        btrMgr_ClearDisconnDevHoldOffTimer();
+        return G_SOURCE_REMOVE;
+    }
+    return G_SOURCE_CONTINUE;
 }
 
 #ifdef LE_MODE
@@ -4775,7 +4823,9 @@ BTRMGR_DisconnectFromDevice (
                   * disconnection process.
                   */
                  ghBTRMgrDevHdlLastDisconnected = ahBTRMgrDevHdl;
-                 btrMgr_SetDisconnectStatusHoldOffTimer();
+                 if (lenBTRCoreDevTy == enBTRCoreHID) {
+                     btrMgr_SetDisconnectStatusHoldOffTimer();
+                 }
                  break;
              }
         }
@@ -8615,14 +8665,16 @@ btrMgr_ConnectionInAuthenticationCb (
                     BTRMGRLOG_WARN ("Incoming Connection accepted\n");
 
                     if (ghBTRMgrDevHdlLastConnected) {
+                        CheckStatusRetryCount = 0;
                         BTRMGRLOG_DEBUG ("Disconnecting from previous AudioIn connection(%llu)!\n", ghBTRMgrDevHdlLastConnected);
 
                         if (BTRMGR_RESULT_SUCCESS != BTRMGR_DisconnectFromDevice(0, ghBTRMgrDevHdlLastConnected)) {
-                            BTRMGRLOG_ERROR ("Failed to Disconnect from previous AudioIn connection(%llu)!\n", ghBTRMgrDevHdlLastConnected);
+                            BTRMGRLOG_INFO("Initating different thread to check the disconnection status of the device ..\n");
+                            btrMgr_SetDeviceDisStatusHoldOffTimer();
                             //return lenBtrCoreRet;
                         }
                     }
-
+                    ghBTRMgrDevHdlDisConStatusCheck = ghBTRMgrDevHdlLastConnected;
                     ghBTRMgrDevHdlLastConnected = lstEventMessage.m_externalDevice.m_deviceHandle;
                 }
                 else {
@@ -8747,6 +8799,11 @@ btrMgr_ConnectionInAuthenticationCb (
         else {
             BTRMGRLOG_ERROR ("Incoming Connection denied\n");
             *api32ConnInAuthResp = 0;
+            if (ghBTRMgrDevHdlLastDisconnected == apstConnCbInfo->stKnownDevice.tDeviceId) {
+                BTRMGRLOG_INFO("Restarting the timer to clear the disconnection status\n");
+                btrMgr_ClearDisconnectStatusHoldOffTimer();
+                btrMgr_SetDisconnectStatusHoldOffTimer();
+            }
         }
     }
     else
