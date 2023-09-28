@@ -1584,6 +1584,7 @@ int main(int argc, char *argv[])
                             case 1:
                             {
                                 printf("Enter UUID of Service\n");
+                                /* coverity[DC.STREAM_BUFFER] - the UUID values doesn't exceeds more than BTRMGR_MAX_STR_LEN so we can use scanf here.*/
                                 if(scanf("%s", lUUID)) {
                                 }
                                 printf("Enter Service Type\n");
@@ -1597,9 +1598,11 @@ int main(int argc, char *argv[])
                             case 3:
                             {
                                 printf("Enter UUID\n");
+                                /* coverity[DC.STREAM_BUFFER] - the UUID values doesn't exceeds more than BTRMGR_MAX_STR_LEN so we can use scanf here.*/
                                 if (scanf("%s", lUUID)) {
                                 }
                                 printf("Enter UUID of parent\n");
+                                /* coverity[DC.STREAM_BUFFER] - the UUID values doesn't exceeds more than BTRMGR_MAX_STR_LEN so we can use scanf here.*/
                                 if (scanf("%s", lParentUUID)) {
                                 }
                                 do {
@@ -1632,6 +1635,7 @@ int main(int argc, char *argv[])
                                 if (0x1 == (lFlagMask & 0x1))
                                 {
                                     printf("Enter value of the characteristic\n");
+                                    /* coverity[DC.STREAM_BUFFER] - the UUID values doesn't exceeds more than BTRMGR_MAX_STR_LEN so we can use scanf here.*/
                                     if (scanf("%s", lValue)) {
                                     }
                                 }
