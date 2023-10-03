@@ -285,14 +285,17 @@ BTRMgr_PI_SetConnectionStatus (
                             if((strtoll(deviceIdStored,NULL,10)) == deviceID) {
                                 /*Adding value of connstatus */
                                 cJSON *ConStatus = cJSON_GetObjectItem(device,"ConnectionStatus");
-                                BTRMGRLOG_DEBUG ("Appending object to JSON file %d \n",ConStatus->valueint);
                                 if (ConStatus == NULL) {
                                     cJSON_AddNumberToObject(device, "ConnectionStatus",persistentData->ConStatus);
                                     writeToPersistentFile(BTRMGR_PERSISTENT_DATA_PATH, btData);
-                                } else if(ConStatus->valueint != persistentData->ConStatus) {
-                                    cJSON_SetNumberValue(ConStatus,persistentData->ConStatus);
-                                    writeToPersistentFile(BTRMGR_PERSISTENT_DATA_PATH, btData);
-                                }
+                                } else {
+                                      //CID 336973: Dereference before null check (REVERSE_INULL)
+                                      BTRMGRLOG_DEBUG ("Appending object to JSON file %d \n",ConStatus->valueint);
+                                      if(ConStatus->valueint != persistentData->ConStatus) {
+                                          cJSON_SetNumberValue(ConStatus,persistentData->ConStatus);
+                                          writeToPersistentFile(BTRMGR_PERSISTENT_DATA_PATH, btData);
+                                      }
+                                 }
                             }
                         }
                     }

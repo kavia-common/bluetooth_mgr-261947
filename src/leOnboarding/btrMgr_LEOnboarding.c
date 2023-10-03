@@ -125,7 +125,12 @@ BTRMGR_LeLoadDatatoBuffer (
         aData += 4;
     }
     /* TODO: CID 135218: Out-of-bounds access (OVERRUN)*/
-    gDataLenRxd += snprintf(&gWifiPayload[gDataLenRxd], 2048, "%s", aData);
+    if (gDataLenRxd + strlen(aData) < MAX_PAYLOAD_LEN) {
+        gDataLenRxd += snprintf(&gWifiPayload[gDataLenRxd], MAX_PAYLOAD_LEN - gDataLenRxd, "%s", aData);
+    }
+    else {
+        BTRMGRLOG_WARN("The string is too long");
+    }
 
     BTRMGRLOG_DEBUG("\nLength received is %d\n", gDataLenRxd);
 

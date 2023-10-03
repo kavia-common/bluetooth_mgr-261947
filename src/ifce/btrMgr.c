@@ -5248,10 +5248,11 @@ BTRMGR_GetDeviceProperties (
                     }
 
                     pDeviceProperty->m_isPaired          = 1;
-
+                    //CID 342778: String not null terminated (STRING_NULL)
                     strncpy(pDeviceProperty->m_name,          lstBtrCoreListOfPDevices.devices[i].pcDeviceName,    (BTRMGR_NAME_LEN_MAX - 1));
+                    pDeviceProperty->m_name[BTRMGR_NAME_LEN_MAX - 1] = '\0';
                     strncpy(pDeviceProperty->m_deviceAddress, lstBtrCoreListOfPDevices.devices[i].pcDeviceAddress, (BTRMGR_NAME_LEN_MAX - 1));
-
+                    pDeviceProperty->m_deviceAddress[BTRMGR_NAME_LEN_MAX - 1] = '\0';
                     pDeviceProperty->m_serviceInfo.m_numOfService = lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.numberOfService;
                     for (j = 0; j < lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.numberOfService; j++) {
                         BTRMGRLOG_TRACE ("Profile ID = %d; Profile Name = %s \n", lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.profile[j].uuid_value,
@@ -5324,9 +5325,11 @@ BTRMGR_GetDeviceProperties (
                             pDeviceProperty->m_isLowEnergyDevice = 0;
                         }
 
+                        //CID 342778: String not null terminated (STRING_NULL)
                         strncpy(pDeviceProperty->m_name,          lstBtrCoreListOfSDevices.devices[i].pcDeviceName,    (BTRMGR_NAME_LEN_MAX - 1));
+                        pDeviceProperty->m_name[BTRMGR_NAME_LEN_MAX - 1] = '\0';
                         strncpy(pDeviceProperty->m_deviceAddress, lstBtrCoreListOfSDevices.devices[i].pcDeviceAddress, (BTRMGR_NAME_LEN_MAX - 1));
-
+                        pDeviceProperty->m_deviceAddress[BTRMGR_NAME_LEN_MAX - 1] = '\0';
                         pDeviceProperty->m_serviceInfo.m_numOfService = lstBtrCoreListOfSDevices.devices[i].stDeviceProfile.numberOfService;
                         for (j = 0; j < lstBtrCoreListOfSDevices.devices[i].stDeviceProfile.numberOfService; j++) {
                             BTRMGRLOG_TRACE ("Profile ID = %d; Profile Name = %s \n", lstBtrCoreListOfSDevices.devices[i].stDeviceProfile.profile[j].uuid_value,
@@ -7716,6 +7719,8 @@ BTRMGR_SysDiagInfo(
             }
             else {
                 strncpy(apValue, lPropValue, BTRMGR_MAX_STR_LEN - 1);
+                //CID 341849: String not null terminated (STRING_NULL)
+                apValue[BTRMGR_MAX_STR_LEN - 1] = '\0';
             }
         }
     }
@@ -8409,7 +8414,10 @@ btrMgr_DeviceStatusCb (
                     /* Stop the playback which already stopped internally but to free up the memory */
                     if ((ghBTRMgrDevHdlCurStreaming != 0) && (ghBTRMgrDevHdlCurStreaming == p_StatusCB->deviceId)) {
                         btrMgr_SetLastConnectionStatus(0, 0,lstEventMessage.m_pairedDevice.m_deviceHandle, BTRMGR_A2DP_SRC_PROFILE_ID);
-                        BTRMGR_StopAudioStreamingIn(0, ghBTRMgrDevHdlCurStreaming);
+                        //CID 41286: Unchecked return value (CHECKED_RETURN)
+                        if (BTRMGR_RESULT_SUCCESS != BTRMGR_StopAudioStreamingIn(0, ghBTRMgrDevHdlCurStreaming)) {
+                            BTRMGRLOG_ERROR ("BTRMGR_StopAudioStreamingIn error \n ");
+                        }
                         ghBTRMgrDevHdlLastConnected = 0;
                     }
                 }

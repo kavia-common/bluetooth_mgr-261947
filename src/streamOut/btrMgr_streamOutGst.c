@@ -591,8 +591,8 @@ BTRMgr_SO_GstStart (
     unsigned int    ai32BTDevDelay
 ) {
     stBTRMgrSOGst* pstBtrMgrSoGst = (stBTRMgrSOGst*)hBTRMgrSoGstHdl;
-
-    if (!pstBtrMgrSoGst || !apcInFmt) {
+    //CID 337747: Division or modulo by zero (DIVIDE_BY_ZERO)
+    if (!pstBtrMgrSoGst || !apcInFmt || aui16SbcFrameLength == 0 ) {
         BTRMGRLOG_ERROR ("Invalid input argument\n");
         return eBTRMgrSOGstFailInArg;
     }
@@ -736,7 +736,7 @@ BTRMgr_SO_GstStart (
     pstBtrMgrSoGst->i32InChannels       = ai32InChannels;
     pstBtrMgrSoGst->ui32InBitsPSample   = lui32InBitsPSample;
     //TODO: CID 305759 : Result is not floating-point
-    pstBtrMgrSoGst->ui32InBufIntervalms = round((pstBtrMgrSoGst->i32InBufMaxSize * 1000) / (pstBtrMgrSoGst->i32InRate * pstBtrMgrSoGst->i32InChannels * (pstBtrMgrSoGst->ui32InBitsPSample/8)));
+    pstBtrMgrSoGst->ui32InBufIntervalms = floor((pstBtrMgrSoGst->i32InBufMaxSize * 1000) / (pstBtrMgrSoGst->i32InRate * pstBtrMgrSoGst->i32InChannels * (pstBtrMgrSoGst->ui32InBitsPSample/8)));
     pstBtrMgrSoGst->ui8IpBufThrsCnt     = 0;
 
     BTRMGRLOG_WARN ("i32InRate - %d i32InChannels - %d, ui32InBitsPSample - %d, i32InBufMaxSize - %d ui32InBufIntervalms - %d\n",
@@ -760,7 +760,10 @@ BTRMgr_SO_GstStart (
         g_source_unref(source);
 
         //This timeout ensures that all streams start after at least BTMGR_TIMEOUT_SEND_EMPTY_BUFFERS ms
+        //CID 338625: Data race condition (MISSING_LOCK)
+        g_mutex_lock(&pstBtrMgrSoGst->pipelineDataMutex);
         pstBtrMgrSoGst->bPipelineReady = FALSE;
+        g_mutex_unlock(&pstBtrMgrSoGst->pipelineDataMutex);
         BTRMGRLOG_INFO("Not sending audio data for %d ms\n", BTMGR_TIMEOUT_SEND_EMPTY_BUFFERS);
         GSource* pipelineReadySource = g_timeout_source_new(BTMGR_TIMEOUT_SEND_EMPTY_BUFFERS);
         g_source_set_priority(pipelineReadySource, G_PRIORITY_DEFAULT);
@@ -986,7 +989,8 @@ BTMgr_SO_GstSetDelay (tBTRMgrSoGstHdl hBTRMgrSoGstHdl, unsigned int delay_comp_m
 {
     stBTRMgrSOGst*  pstBtrMgrSoGst  = (stBTRMgrSOGst*)hBTRMgrSoGstHdl;
     GstElement*     delayqueue          = NULL;
-    guint64 newDelayNanoSec = delay_comp_ms * 1000000;
+    //CID 337755: Unintentional integer overflow (OVERFLOW_BEFORE_WIDEN)
+    guint64 newDelayNanoSec = (guint64)delay_comp_ms * 1000000;
     BTRMGRLOG_INFO("New delay given as %d ns\n", delay_comp_ms);
     if (!pstBtrMgrSoGst) {
         BTRMGRLOG_ERROR ("Invalid input argument\n");
@@ -1378,8 +1382,11 @@ btrMgr_SO_gstBusCallCb (
 
             if (pstBtrMgrSoGst->fpcBSoGstStatus) {
                 BTRMGRLOG_INFO ("EOS: Trigger Final Status cB\n");
-                pstBtrMgrSoGst->fpcBSoGstStatus(pstBtrMgrSoGst->bPipelineError == TRUE ? eBTRMgrSOGstStError : eBTRMgrSOGstStCompleted,
-                                                pstBtrMgrSoGst->pvcBUserData);
+                //CID 341235: Data race condition (MISSING_LOCK)
+                g_mutex_lock(&pstBtrMgrSoGst->pipelineDataMutex);
+                eBTRMgrSOGstStatus bTmpPipelineError = pstBtrMgrSoGst->bPipelineError == TRUE ? eBTRMgrSOGstStError : eBTRMgrSOGstStCompleted;
+                g_mutex_unlock(&pstBtrMgrSoGst->pipelineDataMutex);
+                pstBtrMgrSoGst->fpcBSoGstStatus(bTmpPipelineError, pstBtrMgrSoGst->pvcBUserData);
             }
         }
         break;
@@ -1420,8 +1427,11 @@ btrMgr_SO_gstBusCallCb (
 
             if (pstBtrMgrSoGst->fpcBSoGstStatus) {
                 BTRMGRLOG_INFO ("ERROR: Trigger Final Status cB\n");
-                pstBtrMgrSoGst->fpcBSoGstStatus(pstBtrMgrSoGst->bPipelineError == TRUE ? eBTRMgrSOGstStError : eBTRMgrSOGstStCompleted,
-                                                pstBtrMgrSoGst->pvcBUserData);
+                //CID 341235: Data race condition (MISSING_LOCK)
+                g_mutex_lock(&pstBtrMgrSoGst->pipelineDataMutex);
+                eBTRMgrSOGstStatus bTmpPipelineError = pstBtrMgrSoGst->bPipelineError == TRUE ? eBTRMgrSOGstStError : eBTRMgrSOGstStCompleted;
+                g_mutex_unlock(&pstBtrMgrSoGst->pipelineDataMutex);
+                pstBtrMgrSoGst->fpcBSoGstStatus(bTmpPipelineError, pstBtrMgrSoGst->pvcBUserData);
             }
         }
         break;
