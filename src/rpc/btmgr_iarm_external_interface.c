@@ -1102,6 +1102,38 @@ BTRMGR_GetDeviceProperties (
     return rc;
 }
 
+BTRMGR_Result_t
+BTRMGR_GetDeviceBatteryLevel (
+    unsigned char               index_of_adapter,
+    BTRMgrDeviceHandle           handle,
+    unsigned char *              pDeviceBatteryLevel
+) {
+    BTRMGR_Result_t rc = BTRMGR_RESULT_SUCCESS;
+    IARM_Result_t retCode = IARM_RESULT_SUCCESS;
+    BTRMGR_IARMDeviceBatteryLevel_t deviceBatteryLevel;
+
+    if ((BTRMGR_ADAPTER_COUNT_MAX < index_of_adapter) || (0 == handle) || (NULL == pDeviceBatteryLevel)) {
+        rc = BTRMGR_RESULT_INVALID_INPUT;
+        BTRMGRLOG_ERROR ("Input is invalid\n");
+        return rc;
+    }
+
+
+    deviceBatteryLevel.m_adapterIndex = index_of_adapter;
+    deviceBatteryLevel.m_deviceHandle = handle;
+
+    retCode = IARM_Bus_Call_with_IPCTimeout(IARM_BUS_BTRMGR_NAME, BTRMGR_IARM_METHOD_GET_BATTERY_LEVEL, (void *)&deviceBatteryLevel, sizeof(deviceBatteryLevel), BTRMGR_IARM_METHOD_CALL_TIMEOUT_DEFAULT_MS);
+    if (IARM_RESULT_SUCCESS == retCode) {
+        *pDeviceBatteryLevel = deviceBatteryLevel.deviceBatteryLevel;
+        BTRMGRLOG_INFO ("Success\n");
+    }
+    else {
+        rc = BTRMGR_RESULT_GENERIC_FAILURE;
+        BTRMGRLOG_ERROR ("Failed; RetCode = %d\n", retCode);
+    }
+
+    return rc;
+}
 
 BTRMGR_Result_t
 BTRMGR_StartAudioStreamingOut (

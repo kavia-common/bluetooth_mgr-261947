@@ -421,6 +421,7 @@ typedef struct _BTRMGR_DevicesProperty_t {
     unsigned char               m_isPaired;
     unsigned char               m_isConnected; /* This must be used only when m_isPaired is TRUE */
     unsigned char               m_isLowEnergyDevice;
+    unsigned char               m_batteryLevel;
     BTRMGR_DeviceServiceList_t  m_serviceInfo;
     BTRMGR_DeviceAdServiceData_t m_adServiceData[BTRMGR_MAX_DEVICE_PROFILE];
 } BTRMGR_DevicesProperty_t;
@@ -914,7 +915,7 @@ BTRMGR_Result_t BTRMGR_DisconnectFromDevice(unsigned char aui8AdapterIdx, BTRMgr
 BTRMGR_Result_t BTRMGR_GetConnectedDevices(unsigned char aui8AdapterIdx, BTRMGR_ConnectedDevicesList_t *pConnectedDevices);
 
 /**
- * @brief  This API returns the device information that includes the device name, mac address, RSSI value etc.
+ * @brief  This API returns the device information that includes the device name, mac address, RSSI value, battery level etc.
  *
  * @param[in]  aui8AdapterIdx       Index of bluetooth adapter.
  * @param[in]  ahBTRMgrDevHdl       Indicates device handle.
@@ -925,6 +926,19 @@ BTRMGR_Result_t BTRMGR_GetConnectedDevices(unsigned char aui8AdapterIdx, BTRMGR_
  */
 
 BTRMGR_Result_t BTRMGR_GetDeviceProperties(unsigned char aui8AdapterIdx, BTRMgrDeviceHandle ahBTRMgrDevHdl, BTRMGR_DevicesProperty_t *pDeviceProperty);
+
+/**
+ * @brief  This API returns the device battery level
+ *
+ * @param[in]  aui8AdapterIdx       Index of bluetooth adapter.
+ * @param[in]  ahBTRMgrDevHdl       Indicates device handle.
+ * @param[out] pDeviceBatteryLevel  Holds battery level, is 0 if battery level can't be found
+ *
+ * @return Returns the status of the operation.
+ * @retval eBTRMgrSuccess on success, appropriate error code otherwise.
+ */
+BTRMGR_Result_t BTRMGR_GetDeviceBatteryLevel (unsigned char aui8AdapterIdx, BTRMgrDeviceHandle ahBTRMgrDevHdl,unsigned char * pDeviceBatteryLevel);
+
 /**
  * @brief  This API initates the streaming from the device with default operation type.
  *
@@ -934,7 +948,6 @@ BTRMGR_Result_t BTRMGR_GetDeviceProperties(unsigned char aui8AdapterIdx, BTRMgrD
  * @return Returns the status of the operation.
  * @retval eBTRMgrSuccess on success, appropriate error code otherwise.
  */
-
 BTRMGR_Result_t BTRMGR_StartAudioStreamingOut_StartUp(unsigned char aui8AdapterIdx, BTRMGR_DeviceOperationType_t aenBTRMgrDevConT);
 /**
  * @brief  This API initates the streaming from the device with the selected operation type.

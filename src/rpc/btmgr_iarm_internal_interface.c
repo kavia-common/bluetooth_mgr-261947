@@ -46,6 +46,7 @@ static IARM_Result_t btrMgr_ConnectToDevice (void* arg);
 static IARM_Result_t btrMgr_DisconnectFromDevice (void* arg);
 static IARM_Result_t btrMgr_GetConnectedDevices (void* arg); 
 static IARM_Result_t btrMgr_GetDeviceProperties (void* arg); 
+static IARM_Result_t btrMgr_GetDeviceBatteryLevel (void* arg);
 static IARM_Result_t btrMgr_StartAudioStreamingOut (void* arg); 
 static IARM_Result_t btrMgr_StopAudioStreamingOut (void* arg); 
 static IARM_Result_t btrMgr_IsAudioStreamingOut (void* arg);
@@ -704,7 +705,40 @@ btrMgr_GetDeviceProperties (
 
     return retCode;
 }
+static IARM_Result_t
+btrMgr_GetDeviceBatteryLevel (
+    void * arg
+) {
+    IARM_Result_t   retCode = IARM_RESULT_SUCCESS;
+    BTRMGR_Result_t  rc = BTRMGR_RESULT_SUCCESS;
+    BTRMGR_IARMDeviceBatteryLevel_t* pDeviceBattLevelInfo = (BTRMGR_IARMDeviceBatteryLevel_t*) arg;
+    BTRMGRLOG_INFO ("Entering\n");
 
+    if (!gIsBTRMGR_Internal_Inited) {
+        retCode = IARM_RESULT_INVALID_STATE;
+        BTRMGRLOG_ERROR ("BTRMgr is not Inited\n");
+        return retCode;
+    }
+
+    if (!pDeviceBattLevelInfo) {
+        retCode = IARM_RESULT_INVALID_PARAM;
+        BTRMGRLOG_ERROR ("Failed; RetCode = %d\n", retCode);
+        return retCode;
+    }
+
+
+    rc = BTRMGR_GetDeviceBatteryLevel(pDeviceBattLevelInfo->m_adapterIndex, pDeviceBattLevelInfo->m_deviceHandle, &pDeviceBattLevelInfo->deviceBatteryLevel);
+    if (BTRMGR_RESULT_SUCCESS == rc) {
+        BTRMGRLOG_INFO ("Success\n");
+    }
+    else {
+        retCode = IARM_RESULT_IPCCORE_FAIL; /* We do not have other IARM Error code to describe this. */
+        BTRMGRLOG_ERROR ("Failed; RetCode = %d\n", rc);
+    }
+
+
+    return retCode;
+}
 
 static IARM_Result_t
 btrMgr_StartAudioStreamingOut (
@@ -1959,6 +1993,7 @@ BTRMgr_BeginIARMMode (
         IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_DISCONNECT_FROM_DEVICE, btrMgr_DisconnectFromDevice);
         IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_GET_CONNECTED_DEVICES, btrMgr_GetConnectedDevices);
         IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_GET_DEVICE_PROPERTIES, btrMgr_GetDeviceProperties);
+        IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_GET_BATTERY_LEVEL, btrMgr_GetDeviceBatteryLevel);
         IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_START_AUDIO_STREAMING_OUT, btrMgr_StartAudioStreamingOut);
         IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_STOP_AUDIO_STREAMING_OUT, btrMgr_StopAudioStreamingOut);
         IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_IS_AUDIO_STREAMING_OUT, btrMgr_IsAudioStreamingOut);

@@ -12,8 +12,7 @@
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
+ * WITHOUT WARRANTIES OR ee specific language governing permissions and
  * limitations under the License.
 */
 #ifdef HAVE_CONFIG_H
@@ -2473,6 +2472,7 @@ btrMgr_ConnectToDevice (
                 }
                 else if (lenBTRCoreDeviceType == enBTRCoreHID) {
                     btrMgr_SetDevConnected(ahBTRMgrDevHdl, 1);
+                    BTRCore_newBatteryLevelDevice(ghBTRCoreHdl);
                     gIsUserInitiated = 0;
                     if (lbtriggerConnectCompleteEvt) {
                         BTRMGR_EventMessage_t lstEventMessage;
@@ -5228,10 +5228,11 @@ BTRMGR_GetDeviceProperties (
                         pDeviceProperty->m_serviceInfo.m_profileInfo[j].m_profile[BTRMGR_NAME_LEN_MAX -1] = '\0';  //CID:136651 - Buffer size warning
                     }
 
-                  if (lstBtrCoreListOfPDevices.devices[i].bDeviceConnected) {
-                     pDeviceProperty->m_isConnected = 1;
-                  }
-
+                    if (lstBtrCoreListOfPDevices.devices[i].bDeviceConnected) {
+                        pDeviceProperty->m_isConnected = 1;
+                    }
+                    pDeviceProperty->m_batteryLevel = lstBtrCoreListOfPDevices.devices[i].ui8batteryLevel;
+                  
                   isFound = 1;
                   break;
                 }
@@ -5297,7 +5298,8 @@ BTRMGR_GetDeviceProperties (
                     if (lstBtrCoreListOfSDevices.devices[i].bDeviceConnected) {
                        pDeviceProperty->m_isConnected = 1;
                     }
-
+                    //this shouldn't be anything but 0, but included for completeness
+                    pDeviceProperty->m_batteryLevel = lstBtrCoreListOfPDevices.devices[i].ui8batteryLevel;
                     isFound = 1;
                     break;
                 }
@@ -5308,7 +5310,7 @@ BTRMGR_GetDeviceProperties (
         }
     }
     pDeviceProperty->m_rssi = btrMgr_MapSignalStrengthToRSSI (pDeviceProperty->m_signalLevel);
-
+    
     if (!isFound) {
         BTRMGRLOG_ERROR ("Could not retrive info for this device\n");
         lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
@@ -5318,6 +5320,34 @@ BTRMGR_GetDeviceProperties (
     return lenBtrMgrResult;
 }
 
+BTRMGR_Result_t
+BTRMGR_GetDeviceBatteryLevel (
+    unsigned char               aui8AdapterIdx,
+    BTRMgrDeviceHandle          ahBTRMgrDevHdl,
+    unsigned char *             pDeviceBatteryLevel
+)
+{
+    enBTRCoreRet lenBtrCoreRet = enBTRCoreSuccess;
+    if (!ghBTRCoreHdl) {
+        BTRMGRLOG_ERROR ("BTRCore is not Inited\n");
+        return BTRMGR_RESULT_INIT_FAILED;
+    }
+
+    if ((aui8AdapterIdx > btrMgr_GetAdapterCnt()) || (!pDeviceBatteryLevel) || (!ahBTRMgrDevHdl)) {
+        BTRMGRLOG_ERROR ("Input is invalid\n");
+        return BTRMGR_RESULT_INVALID_INPUT;
+    }
+
+    lenBtrCoreRet = BTRCore_GetDeviceBatteryLevel(ghBTRCoreHdl, ahBTRMgrDevHdl, enBTRCoreUnknown, pDeviceBatteryLevel);
+    if (enBTRCoreSuccess == lenBtrCoreRet)
+    {
+        return BTRMGR_RESULT_SUCCESS;
+    }
+    else
+    {
+        return BTRMGR_RESULT_GENERIC_FAILURE;
+    }
+}
 #ifndef LE_MODE
 BTRMGR_Result_t
 BTRMGR_StartAudioStreamingOut_StartUp (
@@ -8134,6 +8164,7 @@ btrMgr_DeviceStatusCb (
                              (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID_GAMEPAD)) {
                         lstEventMessage.m_pairedDevice.m_deviceType = BTRMGR_DEVICE_TYPE_HID ;
                         btrMgr_SetDevConnected(lstEventMessage.m_pairedDevice.m_deviceHandle, 1);
+                        BTRCore_newBatteryLevelDevice(ghBTRCoreHdl);
                     }
                     else if ((lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_SMARTPHONE) ||
                               (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_TABLET)) {
@@ -8177,6 +8208,7 @@ btrMgr_DeviceStatusCb (
                         lstEventMessage.m_pairedDevice.m_deviceType = BTRMGR_DEVICE_TYPE_HID;
                         BTRMGRLOG_WARN ("Sending Event for HID \n");
                         btrMgr_SetDevConnected(lstEventMessage.m_pairedDevice.m_deviceHandle, 1);
+                        BTRCore_newBatteryLevelDevice(ghBTRCoreHdl);
                     }
                     else if ((lstEventMessage.m_pairedDevice.m_deviceType != BTRMGR_DEVICE_TYPE_TILE) &&
                         (lstEventMessage.m_pairedDevice.m_deviceType != BTRMGR_DEVICE_TYPE_XBB)) {

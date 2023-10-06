@@ -56,6 +56,7 @@
 #define BTRMGR_IARM_METHOD_DISCONNECT_FROM_DEVICE                    "DisconnectFromDevice"
 #define BTRMGR_IARM_METHOD_GET_CONNECTED_DEVICES                     "GetConnectedDevices"
 #define BTRMGR_IARM_METHOD_GET_DEVICE_PROPERTIES                     "GetDeviceProperties"
+#define BTRMGR_IARM_METHOD_GET_BATTERY_LEVEL                         "GetDeviceBatteryLevel"
 #define BTRMGR_IARM_METHOD_START_AUDIO_STREAMING_OUT                 "StartAudioStreamingOut"
 #define BTRMGR_IARM_METHOD_STOP_AUDIO_STREAMING_OUT                  "StopAudioStreamingOut"
 #define BTRMGR_IARM_METHOD_IS_AUDIO_STREAMING_OUT                    "IsAudioStreamingOut"
@@ -188,6 +189,12 @@ typedef struct _BTRMGR_IARMDDeviceProperty_t {
     BTRMgrDeviceHandle m_deviceHandle;
     BTRMGR_DevicesProperty_t m_deviceProperty;
 } BTRMGR_IARMDDeviceProperty_t;
+
+typedef struct _BTRMGR_IARMDeviceBatteryLevel_t {
+    unsigned char m_adapterIndex;
+    BTRMgrDeviceHandle m_deviceHandle;
+    unsigned char deviceBatteryLevel;
+} BTRMGR_IARMDeviceBatteryLevel_t;
 
 typedef struct _BTRMGR_IARMDiscoveredDevices_t{
     unsigned char m_adapterIndex;

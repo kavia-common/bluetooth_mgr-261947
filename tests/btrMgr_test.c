@@ -128,7 +128,8 @@ static void printOptions (void)
     printf ("56. Set Device Media Delay\n");
     printf ("57. Get Device Media Delay\n");
 #endif
-    printf ("58. Quit\n");
+    printf ("58. Get Device Battery Level\n");
+    printf ("59. Quit\n");
     printf ("\n\n");
     printf ("Please enter the option that you want to test\t");
 
@@ -853,6 +854,7 @@ int main(int argc, char *argv[])
                         printf ("Paired       : %d\n", deviceProperty.m_isPaired);
                         printf ("Connected    : %d\n", deviceProperty.m_isConnected);
                         printf ("Vendor ID    : %u\n", deviceProperty.m_vendorID);
+                        printf ("Battery level: %d\n", deviceProperty.m_batteryLevel);
                         for (i = 0; i < deviceProperty.m_serviceInfo.m_numOfService; i++)
                         {
                             printf ("Profile ID   : 0x%.4x\n", deviceProperty.m_serviceInfo.m_profileInfo[i].m_uuid);
@@ -1842,6 +1844,20 @@ int main(int argc, char *argv[])
                  break;
 #endif
             case 58:
+                {
+                    unsigned char batteryLevel;
+                    handle = getDeviceSelection();
+                    if (BTRMGR_RESULT_SUCCESS == BTRMGR_GetDeviceBatteryLevel(0, handle, &batteryLevel))
+                    {
+                        printf("Battery Level is %hhu\n", batteryLevel);
+                    }
+                    else
+                    {
+                        printf("Battery level couldn't be read, this controller may not support battery level reporting or may not be connected\n");
+                    }
+                    break;
+                }
+            case 59:
                 loop = 0;
                 break;
             default:
