@@ -2532,8 +2532,7 @@ btrMgr_StartAudioStreamingOut (
             ghBTRMgrDevHdlStreamStartUp = 0;
             return eBTRMgrFailure;
         }
-        else if (((btrMgr_IsDevConnected(listOfPDevices.devices[i].tDeviceId) == 1) ||
-                  (ghBTRMgrDevHdlCurStreaming == listOfPDevices.devices[i].tDeviceId)) &&
+        else if ( (ghBTRMgrDevHdlCurStreaming == listOfPDevices.devices[i].tDeviceId) &&
                   (ghBTRMgrDevHdlLastConnected == listOfPDevices.devices[i].tDeviceId)) {
             BTRMGRLOG_INFO ("Device Already Connected and Streaming = %lld\n", listOfPDevices.devices[i].tDeviceId);
             ghBTRMgrDevHdlStreamStartUp = 0;
