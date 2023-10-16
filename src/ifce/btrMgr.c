@@ -4981,14 +4981,19 @@ BTRMGR_GetConnectedDevices (
                     }
                     if ( !lbDeviceFound ) {
                         lpstBtrMgrSDevice = &pConnectedDevices->m_deviceProperty[pConnectedDevices->m_numOfDevices];
+                        lpstBtrMgrSDevice->m_deviceType   = btrMgr_MapDeviceTypeFromCore(lstBtrCoreListOfSDevices.devices[i].enDeviceType);
+                        lpstBtrMgrSDevice->m_deviceHandle = lstBtrCoreListOfSDevices.devices[i].tDeviceId;
+                        lpstBtrMgrSDevice->m_isConnected  = 1;
+                        lpstBtrMgrSDevice->m_vendorID     = lstBtrCoreListOfSDevices.devices[i].ui32VendorId;
+                        lpstBtrMgrSDevice->m_powerStatus  = BTRMGR_DEVICE_POWER_ACTIVE;
 
-                        if ((lpstBtrMgrSDevice->m_isConnected == BTRMGR_DEVICE_TYPE_WEARABLE_HEADSET)  ||
-                        (lpstBtrMgrSDevice->m_isConnected == BTRMGR_DEVICE_TYPE_HANDSFREE)         ||
-                        (lpstBtrMgrSDevice->m_isConnected == BTRMGR_DEVICE_TYPE_LOUDSPEAKER)       ||
-                        (lpstBtrMgrSDevice->m_isConnected == BTRMGR_DEVICE_TYPE_HEADPHONES)        ||
-                        (lpstBtrMgrSDevice->m_isConnected == BTRMGR_DEVICE_TYPE_PORTABLE_AUDIO)    ||
-                        (lpstBtrMgrSDevice->m_isConnected == BTRMGR_DEVICE_TYPE_CAR_AUDIO)         ||
-                        (lpstBtrMgrSDevice->m_isConnected == BTRMGR_DEVICE_TYPE_HIFI_AUDIO_DEVICE) ){
+                        if ((lpstBtrMgrSDevice->m_deviceType == BTRMGR_DEVICE_TYPE_WEARABLE_HEADSET)  ||
+                        (lpstBtrMgrSDevice->m_deviceType == BTRMGR_DEVICE_TYPE_HANDSFREE)         ||
+                        (lpstBtrMgrSDevice->m_deviceType == BTRMGR_DEVICE_TYPE_LOUDSPEAKER)       ||
+                        (lpstBtrMgrSDevice->m_deviceType == BTRMGR_DEVICE_TYPE_HEADPHONES)        ||
+                        (lpstBtrMgrSDevice->m_deviceType == BTRMGR_DEVICE_TYPE_PORTABLE_AUDIO)    ||
+                        (lpstBtrMgrSDevice->m_deviceType == BTRMGR_DEVICE_TYPE_CAR_AUDIO)         ||
+                        (lpstBtrMgrSDevice->m_deviceType == BTRMGR_DEVICE_TYPE_HIFI_AUDIO_DEVICE) ){
 
                             if (lpstBtrMgrSDevice->m_deviceHandle != ghBTRMgrDevHdlCurStreaming)
                             {
@@ -4996,11 +5001,6 @@ BTRMGR_GetConnectedDevices (
                                 continue;
                             }
                         }
-                        lpstBtrMgrSDevice->m_isConnected  = 1;
-                        lpstBtrMgrSDevice->m_deviceHandle = lstBtrCoreListOfSDevices.devices[i].tDeviceId;
-                        lpstBtrMgrSDevice->m_vendorID     = lstBtrCoreListOfSDevices.devices[i].ui32VendorId;
-                        lpstBtrMgrSDevice->m_deviceType   = btrMgr_MapDeviceTypeFromCore(lstBtrCoreListOfSDevices.devices[i].enDeviceType);
-                        lpstBtrMgrSDevice->m_powerStatus  = BTRMGR_DEVICE_POWER_ACTIVE;
 
                         strncpy (lpstBtrMgrSDevice->m_name,          lstBtrCoreListOfSDevices.devices[i].pcDeviceName,   (BTRMGR_NAME_LEN_MAX - 1));
                         strncpy (lpstBtrMgrSDevice->m_deviceAddress, lstBtrCoreListOfSDevices.devices[i].pcDeviceAddress,(BTRMGR_NAME_LEN_MAX - 1));
