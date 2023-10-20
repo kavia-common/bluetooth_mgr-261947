@@ -2543,7 +2543,8 @@ btrMgr_StartAudioStreamingOut (
 
     do {
         unsigned short  ui16DevMediaBitrate = 0;
-
+	/* Post reboot of device the ghBTRMgrDevHdlLastPaired has to be updated with the last paired device */
+        ghBTRMgrDevHdlLastPaired = listOfPDevices.devices[i].tDeviceId;
         /* Connect the device  - If the device is not connected, Connect to it */
         if (aui32ConnectRetryIdx) {
             lenBtrMgrRet = btrMgr_ConnectToDevice(aui8AdapterIdx, listOfPDevices.devices[i].tDeviceId, streamOutPref, BTRMGR_CONNECT_RETRY_ATTEMPTS, BTRMGR_DEVCONN_CHECK_RETRY_ATTEMPTS);
