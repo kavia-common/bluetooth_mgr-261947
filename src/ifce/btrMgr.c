@@ -347,6 +347,8 @@ static BTRMGR_DeviceType_t btrMgr_MapDeviceTypeFromCore (enBTRCoreDeviceClass de
 static BTRMGR_DeviceOperationType_t btrMgr_MapDeviceOpFromDeviceType (BTRMGR_DeviceType_t device_type);
 static BTRMGR_RSSIValue_t btrMgr_MapSignalStrengthToRSSI (int signalStrength);
 static eBTRMgrRet btrMgr_MapDevstatusInfoToEventInfo (void* p_StatusCB, BTRMGR_EventMessage_t* apstEventMessage, BTRMGR_Events_t type);
+static eBTRMgrRet btrMgr_GetDeviceProductDetails(BTRMgrDeviceHandle  ahBTRMgrDevHdl, unsigned int *pui32MproductId,unsigned int *pui32MVendorId);
+static gboolean btrMgr_IsPS4Gamepad(BTRMgrDeviceHandle  ahBTRMgrDevHdl);
 
 #ifndef LE_MODE
 static eBTRMgrRet btrMgr_StartCastingAudio (int outFileFd, int outMTUSize, unsigned int outDevDelay, eBTRCoreDevMediaType aenBtrCoreDevOutMType, void* apstBtrCoreDevOutMCodecInfo,BTRMgrDeviceHandle  devHandle,char* profileStr);
@@ -1707,6 +1709,73 @@ btrMgr_MapDevstatusInfoToEventInfo (
     return lenBtrMgrRet;
 }
 
+static gboolean
+btrMgr_IsPS4Gamepad(
+    BTRMgrDeviceHandle  ahBTRMgrDevHdl
+) {
+    unsigned int ui32MProductId = 0, MVendorId = 0;
+    gboolean bIsPs4 = FALSE;
+
+    if (eBTRMgrSuccess == btrMgr_GetDeviceProductDetails(ahBTRMgrDevHdl, &ui32MProductId, &MVendorId)) {
+        if ((0x054c == MVendorId) && ((0x05c4 == ui32MProductId) || (0x09cc == ui32MProductId))) {
+            char lpcBtVersion[BTRCORE_STR_LEN] = {'\0'};
+
+            if (enBTRCoreSuccess == BTRCore_GetVersionInfo(ghBTRCoreHdl, lpcBtVersion)) {
+                if (!strncmp(lpcBtVersion, "Bluez-5.54", strlen("Bluez-5.54"))) {
+                    bIsPs4 = TRUE;
+                    BTRMGRLOG_INFO ("It is a PS4 gamepad. Skipped the pair call\n");
+                }
+            }
+            else {
+                BTRMGRLOG_ERROR ("Failed to get version info\n");
+            }
+        }
+    }
+    else {
+        BTRMGRLOG_ERROR ("Failed to get product details\n");
+    }
+    return bIsPs4;
+}
+
+static eBTRMgrRet
+btrMgr_GetDeviceProductDetails (
+    BTRMgrDeviceHandle  ahBTRMgrDevHdl,
+    unsigned int *pui32MproductId,
+    unsigned int *pui32MVendorId
+) {
+    eBTRMgrRet                      lenBtrMgrRet = eBTRMgrFailure;
+    stBTRCoreScannedDevicesCount    lstBtrCoreListOfSDevices;
+    enBTRCoreRet                    lenBtrCoreRet   = enBTRCoreSuccess;
+    int                             i=0;
+
+    if (pui32MproductId == NULL || pui32MVendorId == NULL) {
+        return eBTRMgrFailure;
+    }
+
+    MEMSET_S(&lstBtrCoreListOfSDevices, sizeof(lstBtrCoreListOfSDevices), 0, sizeof(lstBtrCoreListOfSDevices));
+
+    lenBtrCoreRet  = BTRCore_GetListOfScannedDevices (ghBTRCoreHdl, &lstBtrCoreListOfSDevices);
+    if (lenBtrCoreRet == enBTRCoreSuccess) {
+        if (lstBtrCoreListOfSDevices.numberOfDevices) {
+            for (i = 0; i < lstBtrCoreListOfSDevices.numberOfDevices; i++) {
+                if (ahBTRMgrDevHdl == lstBtrCoreListOfSDevices.devices[i].tDeviceId) {
+                    *pui32MproductId = lstBtrCoreListOfSDevices.devices[i].ui32ModaliasProductId;
+                    *pui32MVendorId = lstBtrCoreListOfSDevices.devices[i].ui32ModaliasVendorId;
+                    lenBtrMgrRet = eBTRMgrSuccess;
+                    BTRMGRLOG_INFO("MProduct: %04X Mvendor: %04X\n",*pui32MproductId,*pui32MVendorId);
+                }
+            }
+        }
+        else {
+            BTRMGRLOG_WARN("No Device in scan list\n");
+        }
+    }
+    else {
+        BTRMGRLOG_ERROR ("Failed to get scanned devices information\n");
+    }
+    return lenBtrMgrRet;
+}
+
 #ifndef LE_MODE
 static eBTRMgrRet
 btrMgr_StartCastingAudio (
@@ -2332,7 +2401,6 @@ btrMgr_ConnectToDevice (
 
                 do {
                     sleep(ui32sleepTimeOut);
-                    BTRMGRLOG_INFO("Connect sleep time entered\n");
                     lenBtrCoreRet = BTRCore_GetDeviceConnected(ghBTRCoreHdl, ahBTRMgrDevHdl, lenBTRCoreDeviceType);
                 } while ((lenBtrCoreRet != enBTRCoreSuccess) && (--ui32sleepIdx));
             } while (--ui32confirmIdx);
@@ -4316,6 +4384,7 @@ BTRMGR_PairDevice (
     enBTRCoreDeviceType     lenBTRCoreDevTy     = enBTRCoreSpeakers;
     enBTRCoreDeviceClass    lenBTRCoreDevCl     = enBTRCore_DC_Unknown;
     int                     j;
+    gboolean                bIsPS4 = FALSE;
 
     if (!ghBTRCoreHdl) {
         BTRMGRLOG_ERROR ("BTRCore is not Inited\n");
@@ -4375,16 +4444,21 @@ BTRMGR_PairDevice (
     else
         BTRMGRLOG_DEBUG ("For HID Devices, let us use the agent\n");
 
-    if (enBTRCoreSuccess != BTRCore_PairDevice(ghBTRCoreHdl, ahBTRMgrDevHdl)) {
-        BTRMGRLOG_ERROR ("Failed to pair a device\n");
-        lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
-        lBtMgrOutEvent  = BTRMGR_EVENT_DEVICE_PAIRING_FAILED;
-    }
-    else {
-        lenBtrMgrResult = BTRMGR_RESULT_SUCCESS;
-        lBtMgrOutEvent  = BTRMGR_EVENT_DEVICE_PAIRING_COMPLETE;
+    if(lenBTRCoreDevTy == enBTRCoreHID){
+        bIsPS4 = btrMgr_IsPS4Gamepad(ahBTRMgrDevHdl);
     }
 
+    if (!bIsPS4) {
+        if (enBTRCoreSuccess != BTRCore_PairDevice(ghBTRCoreHdl, ahBTRMgrDevHdl)) {
+            BTRMGRLOG_ERROR ("Failed to pair a device\n");
+            lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
+            lBtMgrOutEvent  = BTRMGR_EVENT_DEVICE_PAIRING_FAILED;
+        }
+        else {
+            lenBtrMgrResult = BTRMGR_RESULT_SUCCESS;
+            lBtMgrOutEvent  = BTRMGR_EVENT_DEVICE_PAIRING_COMPLETE;
+        }
+    }
     /* The Paring is not a blocking call for HID. So we can sent the pairing complete msg when paring actually completed and gets a notification.
      * But the pairing failed, we must send it right here. */
     MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
@@ -4407,12 +4481,11 @@ BTRMGR_PairDevice (
     }
 
     /* Update the Paired Device List */
-    if (lenBTRCoreDevTy == enBTRCoreHID) {
+    if (lenBTRCoreDevTy == enBTRCoreHID && !bIsPS4) {
         if (BTRMGR_EVENT_DEVICE_PAIRING_COMPLETE == lBtMgrOutEvent) {
             unsigned int ui32retrycount = BTRMGR_PAIR_RETRY_ATTEMPTS;
 
             do {
-                BTRMGRLOG_INFO ("Pair sleep entered\n");
                 sleep(1);
                 BTRMGR_GetPairedDevices (aui8AdapterIdx, &gListOfPairedDevices);
                 for (j = 0; j <= gListOfPairedDevices.m_numOfDevices; j++) {
@@ -4473,8 +4546,14 @@ BTRMGR_PairDevice (
 
     if(lenBTRCoreDevTy == enBTRCoreHID) {
         if(!ui8isDevicePaired) {
-            lstEventMessage.m_eventType = BTRMGR_EVENT_DEVICE_PAIRING_FAILED;
-            lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
+            if(bIsPS4) {
+                lstEventMessage.m_eventType = BTRMGR_EVENT_DEVICE_PAIRING_COMPLETE;
+                lstEventMessage.m_discoveredDevice.m_isPairedDevice = 1;
+                lenBtrMgrResult = BTRMGR_RESULT_SUCCESS;
+            } else {
+                lstEventMessage.m_eventType = BTRMGR_EVENT_DEVICE_PAIRING_FAILED;
+                lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
+            }
 
             if (gfpcBBTRMgrEventOut) {
                 gfpcBBTRMgrEventOut(lstEventMessage);
