@@ -8861,10 +8861,9 @@ btrMgr_ConnectionInAuthenticationCb (
              (apstConnCbInfo->stKnownDevice.enDeviceType == enBTRCore_DC_Headphones)) {
 
         BTRMGRLOG_WARN ("Incoming Connection from BT Speaker/Headset\n");
-        if (btrMgr_GetDevPaired(apstConnCbInfo->stKnownDevice.tDeviceId) &&
-            ((apstConnCbInfo->stKnownDevice.tDeviceId == ghBTRMgrDevHdlLastConnected) ||
-             (apstConnCbInfo->stKnownDevice.tDeviceId == ghBTRMgrDevHdlLastPaired))) {
 
+        if ((btrMgr_GetDevPaired(apstConnCbInfo->stKnownDevice.tDeviceId))
+          && ghBTRMgrDevHdlCurStreaming == 0 ) {
             BTRMGRLOG_DEBUG ("Paired - Last Connected device...\n");
 #ifndef LE_MODE
             if (gIsAudOutStartupInProgress != BTRMGR_STARTUP_AUD_INPROGRESS) {
