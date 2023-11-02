@@ -1660,6 +1660,7 @@ btrMgr_MapDevstatusInfoToEventInfo (
         apstEventMessage->m_discoveredDevice.m_isDiscovered         = ((stBTRCoreBTDevice*)p_StatusCB)->bFound;
         apstEventMessage->m_discoveredDevice.m_isLastConnectedDevice= (ghBTRMgrDevHdlLastConnected == apstEventMessage->m_discoveredDevice.m_deviceHandle) ? 1 : 0;
         apstEventMessage->m_discoveredDevice.m_ui32DevClassBtSpec   = ((stBTRCoreBTDevice*)p_StatusCB)->ui32DevClassBtSpec;
+        apstEventMessage->m_discoveredDevice.m_ui16DevAppearanceBleSpec   = ((stBTRCoreBTDevice*)p_StatusCB)->ui16DevAppearanceBleSpec;
 
         strncpy(apstEventMessage->m_discoveredDevice.m_name, ((stBTRCoreBTDevice*)p_StatusCB)->pcDeviceName, BTRMGR_NAME_LEN_MAX - 1);
         strncpy(apstEventMessage->m_discoveredDevice.m_deviceAddress, ((stBTRCoreBTDevice*)p_StatusCB)->pcDeviceAddress, BTRMGR_NAME_LEN_MAX - 1);
@@ -1726,7 +1727,9 @@ btrMgr_MapDevstatusInfoToEventInfo (
             apstEventMessage->m_pairedDevice.m_isLowEnergyDevice     = (((stBTRCoreDevStatusCBInfo*)p_StatusCB)->eDeviceType == enBTRCoreLE)?1:0;//We shall make it generic later
         }
 
-        apstEventMessage->m_pairedDevice.m_ui32DevClassBtSpec    = ((stBTRCoreDevStatusCBInfo*)p_StatusCB)->ui32DevClassBtSpec;
+        apstEventMessage->m_pairedDevice.m_ui32DevClassBtSpec       = ((stBTRCoreDevStatusCBInfo*)p_StatusCB)->ui32DevClassBtSpec;
+        apstEventMessage->m_pairedDevice.m_ui16DevAppearanceBleSpec = ((stBTRCoreDevStatusCBInfo*)p_StatusCB)->ui16DevAppearanceBleSpec;
+
         strncpy(apstEventMessage->m_pairedDevice.m_name, ((stBTRCoreDevStatusCBInfo*)p_StatusCB)->deviceName,
                     strlen(((stBTRCoreDevStatusCBInfo*)p_StatusCB)->deviceName) < BTRMGR_NAME_LEN_MAX ? strlen (((stBTRCoreDevStatusCBInfo*)p_StatusCB)->deviceName) : BTRMGR_NAME_LEN_MAX - 1);
         strncpy(apstEventMessage->m_pairedDevice.m_deviceAddress, ((stBTRCoreDevStatusCBInfo*)p_StatusCB)->deviceAddress,
@@ -4401,9 +4404,9 @@ BTRMGR_GetDiscoveredDevices_Internal (
                 lpstBtrMgrSDevice->m_deviceType     = btrMgr_MapDeviceTypeFromCore(lstBtrCoreListOfSDevices.devices[i].enDeviceType);
                 lpstBtrMgrSDevice->m_isPairedDevice = btrMgr_GetDevPaired(lstBtrCoreListOfSDevices.devices[i].tDeviceId);
                 lpstBtrMgrSDevice->m_ui32DevClassBtSpec = lstBtrCoreListOfSDevices.devices[i].ui32DevClassBtSpec;
+                lpstBtrMgrSDevice->m_ui16DevAppearanceBleSpec = lstBtrCoreListOfSDevices.devices[i].ui16DevAppearanceBleSpec;
                 strncpy(lpstBtrMgrSDevice->m_name,          lstBtrCoreListOfSDevices.devices[i].pcDeviceName,   (BTRMGR_NAME_LEN_MAX - 1));
                 strncpy(lpstBtrMgrSDevice->m_deviceAddress, lstBtrCoreListOfSDevices.devices[i].pcDeviceAddress,(BTRMGR_NAME_LEN_MAX - 1));
-
                 if (lstBtrCoreListOfSDevices.devices[i].bDeviceConnected) {
                     lpstBtrMgrSDevice->m_isConnected = 1;
                 }
@@ -8137,7 +8140,7 @@ btrMgr_DeviceStatusCb (
                 lstEventMessage.m_discoveredDevice.m_deviceType         = (p_StatusCB->eDeviceType == enBTRCoreHID) ? BTRMGR_DEVICE_TYPE_HID : lBtrMgrDevType;
                 lstEventMessage.m_discoveredDevice.m_isPairedDevice     = p_StatusCB->isPaired;
                 lstEventMessage.m_discoveredDevice.m_ui32DevClassBtSpec = p_StatusCB->ui32DevClassBtSpec;
-
+                lstEventMessage.m_discoveredDevice.m_ui16DevAppearanceBleSpec = p_StatusCB->ui16DevAppearanceBleSpec;
                 if (p_StatusCB->eDevicePrevState == enBTRCoreDevStConnected) {
                     lstEventMessage.m_discoveredDevice.m_isConnected = 1;
                 }

@@ -459,6 +459,7 @@ typedef struct _BTRMGR_PairedDevices_t {
     unsigned char               m_isConnected; /* This must be used only when m_isPaired is TRUE */
     unsigned char               m_isLastConnectedDevice;
     unsigned int                m_ui32DevClassBtSpec;
+    unsigned short              m_ui16DevAppearanceBleSpec;
 } BTRMGR_PairedDevices_t;
 
 /**
@@ -478,6 +479,7 @@ typedef struct _BTRMGR_DiscoveredDevices_t {
     unsigned char       m_isDiscovered;
     unsigned char       m_isLastConnectedDevice;
     unsigned int        m_ui32DevClassBtSpec;
+    unsigned short      m_ui16DevAppearanceBleSpec;
 } BTRMGR_DiscoveredDevices_t;
 
 /**
