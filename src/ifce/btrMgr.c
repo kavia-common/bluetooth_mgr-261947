@@ -63,6 +63,7 @@
 #define BTRMGR_SIGNAL_GOOD       (-60)
 
 #define BTRMGR_CONNECT_RETRY_ATTEMPTS       2
+#define BTRMGR_PAIR_RETRY_ATTEMPTS          10
 #define BTRMGR_DEVCONN_CHECK_RETRY_ATTEMPTS 3
 #define BTRMGR_DEVCONN_PWRST_CHANGE_TIME    3
 #define BTRMGR_DEVPAIR_HANDLE_RESET_TIME    10
@@ -2331,6 +2332,7 @@ btrMgr_ConnectToDevice (
 
                 do {
                     sleep(ui32sleepTimeOut);
+                    BTRMGRLOG_INFO("Connect sleep time entered\n");
                     lenBtrCoreRet = BTRCore_GetDeviceConnected(ghBTRCoreHdl, ahBTRMgrDevHdl, lenBTRCoreDeviceType);
                 } while ((lenBtrCoreRet != enBTRCoreSuccess) && (--ui32sleepIdx));
             } while (--ui32confirmIdx);
@@ -4405,9 +4407,29 @@ BTRMGR_PairDevice (
     }
 
     /* Update the Paired Device List */
-    if(lenBTRCoreDevTy == enBTRCoreHID){
-       sleep(3);
+    if (lenBTRCoreDevTy == enBTRCoreHID) {
+        if (BTRMGR_EVENT_DEVICE_PAIRING_COMPLETE == lBtMgrOutEvent) {
+            unsigned int ui32retrycount = BTRMGR_PAIR_RETRY_ATTEMPTS;
+
+            do {
+                BTRMGRLOG_INFO ("Pair sleep entered\n");
+                sleep(1);
+                BTRMGR_GetPairedDevices (aui8AdapterIdx, &gListOfPairedDevices);
+                for (j = 0; j <= gListOfPairedDevices.m_numOfDevices; j++) {
+                    if (ahBTRMgrDevHdl == gListOfPairedDevices.m_deviceProperty[j].m_deviceHandle) {
+                        ui8isDevicePaired = 1;
+                        break;
+                    }
+                }
+                if (1 == ui8isDevicePaired) {
+                    break;
+                }
+            }while (--ui32retrycount);
+
+            ui8isDevicePaired = 0;
+        }
     }
+
     BTRMGR_GetPairedDevices (aui8AdapterIdx, &gListOfPairedDevices);
     for (j = 0; j <= gListOfPairedDevices.m_numOfDevices; j++) {
          if ((ahBTRMgrDevHdl == gListOfPairedDevices.m_deviceProperty[j].m_deviceHandle) && (BTRMGR_EVENT_DEVICE_PAIRING_COMPLETE == lBtMgrOutEvent )) {
