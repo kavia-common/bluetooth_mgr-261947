@@ -4513,7 +4513,12 @@ BTRMGR_PairDevice (
 
             do {
                 sleep(1);
-                BTRMGR_GetPairedDevices (aui8AdapterIdx, &gListOfPairedDevices);
+                 /* Avoid invoking BTRMGR_GetPairedDevices here just after initiating the pair
+                 * without delay.It causes current state of device updated as paired on btrCore
+                 * by parsing the properties on bluez before the pairing was completely done.
+                 * Paired device handle updated on the local structure once pairig is
+                 * completed and received the event in btrMgr_DeviceStatusCb.
+                 */
                 for (j = 0; j <= gListOfPairedDevices.m_numOfDevices; j++) {
                     if (ahBTRMgrDevHdl == gListOfPairedDevices.m_deviceProperty[j].m_deviceHandle) {
                         ui8isDevicePaired = 1;
