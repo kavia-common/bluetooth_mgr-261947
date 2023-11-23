@@ -81,7 +81,7 @@
 #define BTRMGR_DEVICE_DISCONNECT_STATUS_TIME_INTERVAL 3
 #define MAX_FIRMWARE_FILES                           5
 #define BTRMGR_DISCONNECT_CLEAR_STATUS_TIME_INTERVAL 10
-
+#define BTRMGR_POST_OUT_OF_RANGE_HOLD_OFF_TIME       5
 #define BTMGR_FLUSH_TIMEOUT_INTERVAL_MS 100
 
 typedef enum _BTRMGR_DiscoveryState_t {
@@ -177,6 +177,7 @@ static volatile guint                   gGetDevDisStatusTimeoutRef  = 0;
 static volatile guint                   gDisconnTimeoutRef          = 0;
 static volatile unsigned int            gIsAdapterDiscovering       = 0;
 static volatile guint                   deviceActstChangeTimeOutRef = 0;
+static volatile guint                   gOORTimeOutRef              = 0;
 unsigned int                            CheckStatusRetryCount       = 0;
 
 static BTRMGR_DeviceOperationType_t     gBgDiscoveryType            = BTRMGR_DEVICE_OP_TYPE_UNKNOWN;
@@ -192,6 +193,7 @@ static BTRMGR_EventCallback             gfpcBBTRMgrEventOut         = NULL;
 static BOOLEAN                          gIsAdvertisementSet         = FALSE;
 static BOOLEAN                          gIsDeviceAdvertising        = FALSE;
 static BOOLEAN                          gIsDiscoveryOpInternal      = FALSE;
+static BOOLEAN                          gEliteIncomCon              = FALSE;
 
 #ifdef LE_MODE
 static BOOLEAN                          gCellularModemTstOverride   = FALSE;
@@ -297,6 +299,8 @@ static inline void btrMgr_ClearDiscoveryHoldOffTimer(void);
 static inline void btrMgr_SetDiscoveryHoldOffTimer(unsigned char aui8AdapterIdx);
 static inline void btrMgr_ClearDisconnDevHoldOffTimer(void);
 static inline void btrMgr_SetDisconnDevHoldOffTimer(tBTRCoreDevId aBTRCoreDevId);
+static inline void btrMgr_PostDeviceOORHoldOffTimer(stBTRCoreDevStatusCBInfo*   p_StatusCB);
+static inline void btrMgr_ClearDeviceOORHoldOffTimer(void);
 
 static inline void btrMgr_SetDisconnectStatusHoldOffTimer (void);
 static inline void btrMgr_ClearDisconnectStatusHoldOffTimer (void);
@@ -386,6 +390,7 @@ static gboolean btrMgr_ConnPwrStChangeTimerCb (gpointer gptr);
 static gboolean btrMgr_PairCompleteRstTimerCb (gpointer gptr);
 static gboolean btrmgr_DisconnectDeviceTimerCb (gpointer gptr);
 static gboolean btrMgr_CheckDisconnectionStatus (gpointer gptr);
+static gboolean btrMgr_PostOutOfRangeHoldOffTimerCb(gpointer user_data);
 
 #ifndef LE_MODE
 static eBTRMgrRet btrMgr_ACDataReadyCb (void* apvAcDataBuf, unsigned int aui32AcDataLen, void* apvUserData);
@@ -885,6 +890,27 @@ btrMgr_SetDeviceDisStatusHoldOffTimer (
    g_source_unref(source);
 
    BTRMGRLOG_INFO ("DeviceDisconnectStatusHoldOffTimeOut - %u TimeOutReference - %u\n",BTRMGR_DEVICE_DISCONNECT_STATUS_TIME_INTERVAL,gGetDevDisStatusTimeoutRef);
+}
+
+static inline void btrMgr_ClearDeviceOORHoldOffTimer(void)
+{
+   if (gOORTimeOutRef) {
+       BTRMGRLOG_DEBUG ("Cancelling previous OOR hold off TimeOut Session : %u\n", gOORTimeOutRef);
+       g_source_destroy(g_main_context_find_source_by_id(gmainContext, gOORTimeOutRef));
+       gOORTimeOutRef = 0;
+   }
+}
+
+static inline void btrMgr_PostDeviceOORHoldOffTimer(stBTRCoreDevStatusCBInfo*   p_StatusCB)
+{
+    GSource* source = g_timeout_source_new(BTRMGR_POST_OUT_OF_RANGE_HOLD_OFF_TIME * 1000);
+    g_source_set_priority(source, G_PRIORITY_DEFAULT);
+    g_source_set_callback(source, (GSourceFunc)btrMgr_PostOutOfRangeHoldOffTimerCb, (gpointer)p_StatusCB, NULL);
+
+    gOORTimeOutRef = g_source_attach(source, gmainContext);
+    g_source_unref(source);
+
+    BTRMGRLOG_INFO (" gOORTimeOut set to  +%u  seconds || TimeOutReference : %u\n", BTRMGR_POST_OUT_OF_RANGE_HOLD_OFF_TIME, gOORTimeOutRef);
 }
 
 #ifdef LE_MODE
@@ -7743,6 +7769,21 @@ static gboolean btrMgr_CheckDisconnectionStatus (gpointer user_data)
     return G_SOURCE_REMOVE;
 }
 
+static gboolean btrMgr_PostOutOfRangeHoldOffTimerCb(gpointer user_data)
+{
+    BTRMGR_EventMessage_t   lstEventMessage;
+    stBTRCoreDevStatusCBInfo *cb_data = (stBTRCoreDevStatusCBInfo*)user_data;
+    btrMgr_MapDevstatusInfoToEventInfo ((void *)cb_data, &lstEventMessage, BTRMGR_EVENT_DEVICE_OUT_OF_RANGE);
+    if (gEliteIncomCon != 1) {
+        BTRMGRLOG_INFO("Generated out of range event for elite\n");
+        if (gfpcBBTRMgrEventOut) {
+            gfpcBBTRMgrEventOut(lstEventMessage);
+        }
+    }
+    btrMgr_ClearDeviceOORHoldOffTimer();
+    return G_SOURCE_REMOVE;
+}
+
 static gboolean
 btrmgr_DisconnectDeviceTimerCb (
     gpointer    gptr
@@ -8244,8 +8285,16 @@ btrMgr_DeviceStatusCb (
                 }
                 else if ((BTRMGR_DEVICE_TYPE_HID == lstEventMessage.m_pairedDevice.m_deviceType) ||
                          (BTRMGR_DEVICE_TYPE_HID_GAMEPAD == lstEventMessage.m_pairedDevice.m_deviceType)) {
-                    if (gfpcBBTRMgrEventOut) {
-                        gfpcBBTRMgrEventOut(lstEventMessage);    /* Post a callback */
+                    unsigned int ui32MProductId = 0, MVendorId = 0;
+                    if (eBTRMgrSuccess == btrMgr_GetDeviceProductDetails(lstEventMessage.m_pairedDevice.m_deviceHandle, &ui32MProductId, &MVendorId)) {
+                        if ((0x045E == MVendorId) && (0x0B05 == ui32MProductId)) {
+                            gEliteIncomCon = 0;
+                            btrMgr_PostDeviceOORHoldOffTimer(p_StatusCB);
+                        } else {
+                            if (gfpcBBTRMgrEventOut) {
+                                gfpcBBTRMgrEventOut(lstEventMessage);    /* Post a callback */
+                            }
+                        }
                     }
                     btrMgr_SetDevConnected(lstEventMessage.m_pairedDevice.m_deviceHandle, 0);
                 }
@@ -8898,6 +8947,7 @@ btrMgr_ConnectionInAuthenticationCb (
 
                 gEventRespReceived = 0;
             }
+	    gEliteIncomCon = 1;
             BTRMGRLOG_WARN ("Incoming Connection accepted - %d\n", *api32ConnInAuthResp);
         }
         else {
