@@ -7712,9 +7712,12 @@ btrMgr_ConnPwrStChangeTimerCb (
 
     gConnPwrStChangeTimeOutRef = 0;
 
-    if (BTRMGR_StartAudioStreamingOut_StartUp(lui8AdapterIdx, BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT) != BTRMGR_RESULT_SUCCESS) {
-        BTRMGRLOG_ERROR ("ConnPwrStChange - BTRMGR_StartAudioStreamingOut_StartUp Failed!\n");
+    if ( ghBTRMgrDevHdlCurStreaming == 0 ) {
+            if( BTRMGR_StartAudioStreamingOut_StartUp(lui8AdapterIdx, BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT) != BTRMGR_RESULT_SUCCESS) {
+                     BTRMGRLOG_ERROR ("ConnPwrStChange - BTRMGR_StartAudioStreamingOut_StartUp Failed!\n");
+            }
     }
+
 #endif
     return FALSE;
 }
