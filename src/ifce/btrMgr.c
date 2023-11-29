@@ -82,6 +82,8 @@
 #define BTRMGR_DISCONNECT_CLEAR_STATUS_TIME_INTERVAL 10
 #define BTRMGR_POST_OUT_OF_RANGE_HOLD_OFF_TIME       6
 #define BTMGR_FLUSH_TIMEOUT_INTERVAL_MS 100
+#define BTMGR_FLUSH_TIMEOUT_LARGE_MTU_INTERVAL_MS 255
+#define BTMGR_LARGE_MTU_THRESHOLD 800
 
 typedef enum _BTRMGR_DiscoveryState_t {
     BTRMGR_DISCOVERY_ST_UNKNOWN,
@@ -2555,6 +2557,7 @@ btrMgr_StartAudioStreamingOut (
     enBTRCoreDeviceType         lenBTRCoreDevTy = enBTRCoreUnknown;
     enBTRCoreDeviceClass        lenBTRCoreDevCl = enBTRCore_DC_Unknown;
     char                        ProfileStr[BTRMGR_MAX_STR_LEN] = {'\0'};
+    unsigned char               ui8FlushTimeoutMs = 0;
 
 
     if (ghBTRMgrDevHdlCurStreaming == ahBTRMgrDevHdl) {
@@ -2720,7 +2723,8 @@ btrMgr_StartAudioStreamingOut (
                         BTRMGRLOG_INFO("Streaming Started.. Enjoy the show..! :)\n");
                         ghBTRMgrDevHdlStreamStartUp = 0;
 
-                        if (BTRCore_SetDeviceDataAckTimeout(ghBTRCoreHdl, BTMGR_FLUSH_TIMEOUT_INTERVAL_MS) != enBTRCoreSuccess) {
+                        ui8FlushTimeoutMs = (deviceWriteMTU >= BTMGR_LARGE_MTU_THRESHOLD) ? BTMGR_FLUSH_TIMEOUT_LARGE_MTU_INTERVAL_MS : BTMGR_FLUSH_TIMEOUT_INTERVAL_MS;
+                        if (BTRCore_SetDeviceDataAckTimeout(ghBTRCoreHdl, ui8FlushTimeoutMs) != enBTRCoreSuccess) {
                             BTRMGRLOG_WARN ("Failed to set timeout for Audio drop. EXPECT AV SYNC ISSUES!\n");
                         }
                     }
