@@ -66,6 +66,13 @@ extern "C"
 #define BTRMGR_RDKDIAGNOSTICS_UUID          "0xFDB9"
 #define BTRMGR_COLUMBO_UUID                 "64d9f574-7756-4ebc-9ebe-ed5f7f2871ab"
 
+#define BTRMGR_XBOX_ELITE_PRODUCT_ID         0x0B05
+#define BTRMGR_XBOX_ELITE_VENDOR_ID          0x045E
+#define BTRMGR_SONY_PS_VENDOR_ID             0x054c
+#define BTRMGR_SONY_PS_PRODUCT_ID_1          0x05c4
+#define BTRMGR_SONY_PS_PRODUCT_ID_2          0x09cc
+
+
 #define BTRMGR_SYSTEM_ID_UUID               "0x2a23"
 #define BTRMGR_MODEL_NUMBER_UUID            "0x2a24"
 #define BTRMGR_SERIAL_NUMBER_UUID           "0x2a25"

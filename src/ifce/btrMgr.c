@@ -1743,7 +1743,7 @@ btrMgr_IsPS4Gamepad(
     gboolean bIsPs4 = FALSE;
 
     if (eBTRMgrSuccess == btrMgr_GetDeviceProductDetails(ahBTRMgrDevHdl, &ui32MProductId, &MVendorId)) {
-        if ((0x054c == MVendorId) && ((0x05c4 == ui32MProductId) || (0x09cc == ui32MProductId))) {
+        if ((BTRMGR_SONY_PS_VENDOR_ID == MVendorId) && ((BTRMGR_SONY_PS_PRODUCT_ID_1 == ui32MProductId) || (BTRMGR_SONY_PS_PRODUCT_ID_2 == ui32MProductId))) {
             char lpcBtVersion[BTRCORE_STR_LEN] = {'\0'};
 
             if (enBTRCoreSuccess == BTRCore_GetVersionInfo(ghBTRCoreHdl, lpcBtVersion)) {
@@ -2608,8 +2608,11 @@ btrMgr_StartAudioStreamingOut (
         MEMCPY_S(ProfileStr,sizeof(ProfileStr),BTRMGR_A2DP_SINK_PROFILE_ID,sizeof(BTRMGR_A2DP_SINK_PROFILE_ID));
     } else if ((lenBTRCoreDevTy == enBTRCoreMobileAudioIn) || (lenBTRCoreDevTy == enBTRCorePCAudioIn)) {
         MEMCPY_S(ProfileStr,sizeof(ProfileStr),BTRMGR_A2DP_SRC_PROFILE_ID,sizeof(BTRMGR_A2DP_SRC_PROFILE_ID));
+    } else if (lenBTRCoreDevTy == enBTRCoreHID) {
+       BTRMGRLOG_ERROR("It's a gaming device, skipped the streaming ...\n");
+       ghBTRMgrDevHdlStreamStartUp = 0;
+       return eBTRMgrFailure;
     }
-
 
     if (aui32ConnectRetryIdx) {
         unsigned int ui32sleepTimeOut = 2;
@@ -8292,7 +8295,7 @@ btrMgr_DeviceStatusCb (
                          (BTRMGR_DEVICE_TYPE_HID_GAMEPAD == lstEventMessage.m_pairedDevice.m_deviceType)) {
                     unsigned int ui32MProductId = 0, MVendorId = 0;
                     if (eBTRMgrSuccess == btrMgr_GetDeviceProductDetails(lstEventMessage.m_pairedDevice.m_deviceHandle, &ui32MProductId, &MVendorId)) {
-                        if ((0x045E == MVendorId) && (0x0B05 == ui32MProductId)) {
+                        if ((BTRMGR_XBOX_ELITE_VENDOR_ID == MVendorId) && (BTRMGR_XBOX_ELITE_PRODUCT_ID == ui32MProductId)) {
                             gEliteIncomCon = 0;
                             btrMgr_PostDeviceOORHoldOffTimer(p_StatusCB);
                         } else {
@@ -8951,7 +8954,17 @@ btrMgr_ConnectionInAuthenticationCb (
 
                 gEventRespReceived = 0;
             }
-	    gEliteIncomCon = 1;
+
+            unsigned int ui32MProductId = 0, MVendorId = 0;
+            if (eBTRMgrSuccess == btrMgr_GetDeviceProductDetails(apstConnCbInfo->stKnownDevice.tDeviceId, &ui32MProductId, &MVendorId)) {
+                if ((BTRMGR_XBOX_ELITE_VENDOR_ID == MVendorId) && (BTRMGR_XBOX_ELITE_PRODUCT_ID == ui32MProductId)) {
+                    gEliteIncomCon = 1;
+                }
+            } else {
+                BTRMGRLOG_ERROR("Getting the product details failed ...\n");
+            }
+
+            gEliteIncomCon = 1;
             BTRMGRLOG_WARN ("Incoming Connection accepted - %d\n", *api32ConnInAuthResp);
         }
         else {

@@ -345,7 +345,8 @@ BTRMGR_Result_t eventCallback (BTRMGR_EventMessage_t event)
         printf("\tReceived %s Event from BTRMgr\n", getEventAsString(event.m_eventType));
         printf("\tYour device %s is Up and Ready\n", event.m_pairedDevice.m_name);
 
-        if(event.m_pairedDevice.m_isLastConnectedDevice) {
+        if (event.m_pairedDevice.m_isLastConnectedDevice &&
+           ((event.m_pairedDevice.m_deviceType != BTRMGR_DEVICE_TYPE_HID) && (event.m_pairedDevice.m_deviceType != BTRMGR_DEVICE_TYPE_HID_GAMEPAD))) {
             if( 20 == uselection ) {
                 printf("\tDo you want to Connect? (1 for Yes / 0 for No)\n\t");
                 if ( getUserSelection() ) {
