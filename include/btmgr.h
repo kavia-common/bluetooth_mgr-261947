@@ -221,7 +221,8 @@ typedef enum _BTRMGR_DeviceOperationType_t {
     BTRMGR_DEVICE_OP_TYPE_AUDIO_INPUT   = 1 << 1,
     BTRMGR_DEVICE_OP_TYPE_LE            = 1 << 2,
     BTRMGR_DEVICE_OP_TYPE_HID           = 1 << 3,
-    BTRMGR_DEVICE_OP_TYPE_UNKNOWN       = 1 << 4
+    BTRMGR_DEVICE_OP_TYPE_UNKNOWN       = 1 << 4,
+    BTRMGR_DEVICE_OP_TYPE_AUDIO_AND_HID = (1 << 0) | (1 << 3) //combined type for scanning
 } BTRMGR_DeviceOperationType_t;
 
 /**

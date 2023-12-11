@@ -667,6 +667,9 @@ btrMgr_GetDiscoveryDeviceTypeAsString (
     case BTRMGR_DEVICE_OP_TYPE_HID:
         opType = "HID";
         break;
+    case BTRMGR_DEVICE_OP_TYPE_AUDIO_AND_HID:
+        opType = "AUDIO_OUT+HID";
+        break;
     case BTRMGR_DEVICE_OP_TYPE_UNKNOWN:
         opType = "UNKNOWN";
     }
@@ -4101,7 +4104,6 @@ BTRMGR_StartDeviceDiscovery_Internal (
     /* Populate the currently Paired Devices. This will be used only for the callback DS update */
     BTRMGR_GetPairedDevices (aui8AdapterIdx, &gListOfPairedDevices);
 
-    
     switch (aenBTRMgrDevOpT) {
     case BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT:
         lenBTRCoreDeviceType = enBTRCoreSpeakers;
@@ -4114,6 +4116,9 @@ BTRMGR_StartDeviceDiscovery_Internal (
         break;
     case BTRMGR_DEVICE_OP_TYPE_HID:
         lenBTRCoreDeviceType = enBTRCoreHID;
+        break;
+    case BTRMGR_DEVICE_OP_TYPE_AUDIO_AND_HID:
+        lenBTRCoreDeviceType = enBTRCoreAudioAndHID;
         break;
     case BTRMGR_DEVICE_OP_TYPE_UNKNOWN:
     default:
@@ -4192,6 +4197,9 @@ BTRMGR_StopDeviceDiscovery_Internal (
         break;
     case BTRMGR_DEVICE_OP_TYPE_HID:
         lenBTRCoreDeviceType = enBTRCoreHID;
+        break;
+    case BTRMGR_DEVICE_OP_TYPE_AUDIO_AND_HID:
+        lenBTRCoreDeviceType = enBTRCoreAudioAndHID;
         break;
     case BTRMGR_DEVICE_OP_TYPE_UNKNOWN:
     default:
