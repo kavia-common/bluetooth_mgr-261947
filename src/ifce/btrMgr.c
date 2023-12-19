@@ -1770,6 +1770,7 @@ btrMgr_GetDeviceProductDetails (
 ) {
     eBTRMgrRet                      lenBtrMgrRet = eBTRMgrFailure;
     stBTRCoreScannedDevicesCount    lstBtrCoreListOfSDevices;
+    stBTRCorePairedDevicesCount     listOfPDevices;
     enBTRCoreRet                    lenBtrCoreRet   = enBTRCoreSuccess;
     int                             i=0;
 
@@ -1777,7 +1778,27 @@ btrMgr_GetDeviceProductDetails (
         return eBTRMgrFailure;
     }
 
+    MEMSET_S(&listOfPDevices, sizeof(listOfPDevices), 0, sizeof(listOfPDevices));
     MEMSET_S(&lstBtrCoreListOfSDevices, sizeof(lstBtrCoreListOfSDevices), 0, sizeof(lstBtrCoreListOfSDevices));
+
+    lenBtrCoreRet = BTRCore_GetListOfPairedDevices(ghBTRCoreHdl, &listOfPDevices);
+    if (lenBtrCoreRet == enBTRCoreSuccess) {
+        if (listOfPDevices.numberOfDevices) {
+            for (i = 0; i < listOfPDevices.numberOfDevices; i++) {
+                if (ahBTRMgrDevHdl == listOfPDevices.devices[i].tDeviceId) {
+                    *pui32MproductId = listOfPDevices.devices[i].ui32ModaliasProductId;
+                    *pui32MVendorId = listOfPDevices.devices[i].ui32ModaliasVendorId;
+                    BTRMGRLOG_INFO("MProduct: %04X Mvendor: %04X\n",*pui32MproductId,*pui32MVendorId);
+		    return lenBtrMgrRet;
+                }
+            }
+        }
+        else {
+            BTRMGRLOG_WARN("No Device in paired list\n");
+        }
+    } else {
+        BTRMGRLOG_ERROR ("Failed to get paired devices information\n");
+    }
 
     lenBtrCoreRet  = BTRCore_GetListOfScannedDevices (ghBTRCoreHdl, &lstBtrCoreListOfSDevices);
     if (lenBtrCoreRet == enBTRCoreSuccess) {
@@ -1788,6 +1809,7 @@ btrMgr_GetDeviceProductDetails (
                     *pui32MVendorId = lstBtrCoreListOfSDevices.devices[i].ui32ModaliasVendorId;
                     lenBtrMgrRet = eBTRMgrSuccess;
                     BTRMGRLOG_INFO("MProduct: %04X Mvendor: %04X\n",*pui32MproductId,*pui32MVendorId);
+                    return lenBtrMgrRet;
                 }
             }
         }
@@ -8334,6 +8356,10 @@ btrMgr_DeviceStatusCb (
                             if (gfpcBBTRMgrEventOut) {
                                 gfpcBBTRMgrEventOut(lstEventMessage);    /* Post a callback */
                             }
+                        }
+                    } else {
+                        if (gfpcBBTRMgrEventOut) {
+                            gfpcBBTRMgrEventOut(lstEventMessage);
                         }
                     }
                     btrMgr_SetDevConnected(lstEventMessage.m_pairedDevice.m_deviceHandle, 0);
