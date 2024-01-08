@@ -1405,7 +1405,7 @@ btrMgr_CheckIfDevicePrevDetected (
 
     for (j = 0; j < gListOfDiscoveredDevices.m_numOfDevices; j++) {
         if (ahBTRMgrDevHdl == gListOfDiscoveredDevices.m_deviceProperty[j].m_deviceHandle) {
-            BTRMGRLOG_WARN ("DevicePrevDetected = %lld - %s\n", gListOfDiscoveredDevices.m_deviceProperty[j].m_deviceHandle, gListOfDiscoveredDevices.m_deviceProperty[j].m_name);
+            BTRMGRLOG_TRACE ("DevicePrevDetected = %lld - %s\n", gListOfDiscoveredDevices.m_deviceProperty[j].m_deviceHandle, gListOfDiscoveredDevices.m_deviceProperty[j].m_name);
             return 1;
         }
     }
@@ -4377,8 +4377,8 @@ BTRMGR_GetDiscoveredDevices_Internal (
         if (lstBtrCoreListOfSDevices.numberOfDevices) {
             BTRMGR_DiscoveredDevices_t *lpstBtrMgrSDevice = NULL;
 
-            pDiscoveredDevices->m_numOfDevices = (lstBtrCoreListOfSDevices.numberOfDevices < BTRMGR_DEVICE_COUNT_MAX) ? 
-                                                    lstBtrCoreListOfSDevices.numberOfDevices : BTRMGR_DEVICE_COUNT_MAX;
+            pDiscoveredDevices->m_numOfDevices = (lstBtrCoreListOfSDevices.numberOfDevices < BTRMGR_DISCOVERED_DEVICE_COUNT_MAX) ? 
+                                                    lstBtrCoreListOfSDevices.numberOfDevices : BTRMGR_DISCOVERED_DEVICE_COUNT_MAX;
 
             for (i = 0,j = 0; j < pDiscoveredDevices->m_numOfDevices; i++,j++) {
                 lenBtrMgrDevType =  btrMgr_MapDeviceTypeFromCore(lstBtrCoreListOfSDevices.devices[i].enDeviceType);
@@ -4404,7 +4404,7 @@ BTRMGR_GetDiscoveredDevices_Internal (
                     lpstBtrMgrSDevice->m_isConnected = 1;
                 }
 
-                if (!btrMgr_CheckIfDevicePrevDetected(lpstBtrMgrSDevice->m_deviceHandle) && (gListOfDiscoveredDevices.m_numOfDevices < BTRMGR_DEVICE_COUNT_MAX)) {
+                if (!btrMgr_CheckIfDevicePrevDetected(lpstBtrMgrSDevice->m_deviceHandle) && (gListOfDiscoveredDevices.m_numOfDevices < BTRMGR_DISCOVERED_DEVICE_COUNT_MAX)) {
                     /* Update BTRMgr DiscoveredDev List cache */
                    MEMCPY_S(&gListOfDiscoveredDevices.m_deviceProperty[gListOfDiscoveredDevices.m_numOfDevices],sizeof(gListOfDiscoveredDevices.m_deviceProperty[0]), lpstBtrMgrSDevice, sizeof(BTRMGR_DiscoveredDevices_t));
                     gListOfDiscoveredDevices.m_numOfDevices++;
@@ -5255,8 +5255,31 @@ BTRMGR_GetDeviceProperties (
                     }
                     pDeviceProperty->m_batteryLevel = lstBtrCoreListOfPDevices.devices[i].ui8batteryLevel;
                   
-                  isFound = 1;
-                  break;
+                    if (lstBtrCoreListOfPDevices.devices[i].ui32ModaliasProductId || lstBtrCoreListOfPDevices.devices[i].ui32ModaliasVendorId || lstBtrCoreListOfPDevices.devices[i].ui32ModaliasDeviceId)
+                    {
+                        snprintf(pDeviceProperty->m_modalias, BTRMGR_NAME_LEN_MAX/2 - 1, "v:%04X, p:%04X, d:%04X", lstBtrCoreListOfPDevices.devices[i].ui32ModaliasProductId, lstBtrCoreListOfPDevices.devices[i].ui32ModaliasVendorId, lstBtrCoreListOfPDevices.devices[i].ui32ModaliasDeviceId);                    
+                    }
+                    if (lstBtrCoreListOfPDevices.devices[i].ui32ModaliasDeviceId)
+                    {
+                        //create displayable firmware string out of modalias device ID
+                        if (lstBtrCoreListOfPDevices.devices[i].ui32ModaliasDeviceId & 0xF000)
+                        {
+                            snprintf(pDeviceProperty->m_firmwareRevision, BTRMGR_NAME_LEN_MAX/2 - 1, "%d.%d.%d.%d", (lstBtrCoreListOfPDevices.devices[i].ui32ModaliasDeviceId & 0xF000) >> 12,
+                                                    (lstBtrCoreListOfPDevices.devices[i].ui32ModaliasDeviceId & 0x0F00) >> 8,
+                                                    (lstBtrCoreListOfPDevices.devices[i].ui32ModaliasDeviceId & 0x00F0) >> 4,
+                                                    (lstBtrCoreListOfPDevices.devices[i].ui32ModaliasDeviceId & 0x000F));
+                        }
+                        else
+                        {
+                            snprintf(pDeviceProperty->m_firmwareRevision, BTRMGR_NAME_LEN_MAX/2 - 1, "%d.%d.%d", (lstBtrCoreListOfPDevices.devices[i].ui32ModaliasDeviceId & 0x0F00) >> 8,
+                                                    (lstBtrCoreListOfPDevices.devices[i].ui32ModaliasDeviceId & 0x00F0) >> 4,
+                                                    (lstBtrCoreListOfPDevices.devices[i].ui32ModaliasDeviceId & 0x000F));
+                        }
+                        BTRMGRLOG_INFO("Created version string: %s\n", pDeviceProperty->m_firmwareRevision);
+                    }
+
+                    isFound = 1;
+                    break;
                 }
             }
         }

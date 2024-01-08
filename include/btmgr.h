@@ -51,6 +51,7 @@ extern "C"
 #define BTRMGR_NAME_LEN_MAX                 64
 #define BTRMGR_STR_LEN                      32
 #define BTRMGR_DEVICE_COUNT_MAX             32
+#define BTRMGR_DISCOVERED_DEVICE_COUNT_MAX  128
 #define BTRMGR_LE_DEVICE_COUNT_MAX          BTRMGR_DEVICE_COUNT_MAX / 3
 #define BTRMGR_ADAPTER_COUNT_MAX            16
 #define BTRMGR_MAX_DEVICE_PROFILE           32
@@ -424,6 +425,9 @@ typedef struct _BTRMGR_DevicesProperty_t {
     unsigned char               m_batteryLevel;
     BTRMGR_DeviceServiceList_t  m_serviceInfo;
     BTRMGR_DeviceAdServiceData_t m_adServiceData[BTRMGR_MAX_DEVICE_PROFILE];
+    char                        m_modalias[BTRMGR_NAME_LEN_MAX/2];
+    char                        m_firmwareRevision[BTRMGR_NAME_LEN_MAX/2];
+
 } BTRMGR_DevicesProperty_t;
 
 /**
@@ -497,7 +501,7 @@ typedef struct _BTRMGR_PairedDevicesList_t {
  */
 typedef struct _BTRMGR_DiscoveredDevicesList_t {
     unsigned short              m_numOfDevices;
-    BTRMGR_DiscoveredDevices_t  m_deviceProperty[BTRMGR_DEVICE_COUNT_MAX];
+    BTRMGR_DiscoveredDevices_t  m_deviceProperty[BTRMGR_DISCOVERED_DEVICE_COUNT_MAX];
 } BTRMGR_DiscoveredDevicesList_t;
 
 /**

@@ -855,6 +855,9 @@ int main(int argc, char *argv[])
                         printf ("Connected    : %d\n", deviceProperty.m_isConnected);
                         printf ("Vendor ID    : %u\n", deviceProperty.m_vendorID);
                         printf ("Battery level: %d\n", deviceProperty.m_batteryLevel);
+                        printf ("Modalias     : %s\n", deviceProperty.m_modalias);
+                        printf ("Firmware Rev : %s\n", deviceProperty.m_firmwareRevision);
+                        
                         for (i = 0; i < deviceProperty.m_serviceInfo.m_numOfService; i++)
                         {
                             printf ("Profile ID   : 0x%.4x\n", deviceProperty.m_serviceInfo.m_profileInfo[i].m_uuid);
