@@ -1796,6 +1796,7 @@ btrMgr_GetDeviceProductDetails (
                 if (ahBTRMgrDevHdl == listOfPDevices.devices[i].tDeviceId) {
                     *pui32MproductId = listOfPDevices.devices[i].ui32ModaliasProductId;
                     *pui32MVendorId = listOfPDevices.devices[i].ui32ModaliasVendorId;
+                    lenBtrMgrRet = eBTRMgrSuccess;
                     BTRMGRLOG_INFO("MProduct: %04X Mvendor: %04X\n",*pui32MproductId,*pui32MVendorId);
 		    return lenBtrMgrRet;
                 }
