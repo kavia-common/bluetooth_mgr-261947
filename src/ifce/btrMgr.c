@@ -4217,15 +4217,11 @@ BTRMGR_StopDeviceDiscovery_Internal (
     else {
         BTRMGRLOG_INFO ("Discovery Stopped Successfully\n");
 
-#if 0
-        Let we not make the OutTask Context of BTRCore Layer wait here
-        TODO: Confirm Discovery Stop
-
-        {   /* Max 3 sec timeout - Polled at 500ms second interval */
-            unsigned int ui32sleepIdx = 6;
+        {   /* Max 3 sec timeout - Polled at 50ms second interval */
+            unsigned int ui32sleepIdx = 60;
 
             while ((gIsAdapterDiscovering) && (ui32sleepIdx--)) {
-                usleep(500000);
+                usleep(50000);
             }
         }
 
@@ -4235,7 +4231,6 @@ BTRMGR_StopDeviceDiscovery_Internal (
         else {
             BTRMGRLOG_INFO ("Discovery Stopped Successfully\n");
         }
-#endif 
 
         if (ahdiscoveryHdl) {
             if ((btrMgr_GetDiscoveryDeviceType(ahdiscoveryHdl) == BTRMGR_DEVICE_OP_TYPE_LE && aenBTRMgrDevOpT == BTRMGR_DEVICE_OP_TYPE_LE)
