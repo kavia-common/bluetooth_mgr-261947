@@ -4134,8 +4134,8 @@ BTRMGR_StartDeviceDiscovery_Internal (
         lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
     }
     else {
-        {   /* Max 3 sec timeout - Polled at 5ms second interval */
-            unsigned int ui32sleepIdx = 600;
+        {   /* Max 5 sec timeout - Polled at 5ms second interval */
+            unsigned int ui32sleepIdx = 1000;
 
             do {
                 usleep(5000);
