@@ -400,6 +400,7 @@ BTRMgr_SO_GstInit (
         BTRMGRLOG_ERROR ("Gstreamer plugin missing for streamOut\n");
         //TODO: Call BTRMgr_SO_GstDeInit((tBTRMgrSoGstHdl)pstBtrMgrSoGst);
         free((void*)pstBtrMgrSoGst);
+        pstBtrMgrSoGst = NULL;
         return eBTRMgrSOGstFailure;
     }
 
@@ -1404,8 +1405,8 @@ btrMgr_SO_gstBusCallCb (
     }
 
     case GST_MESSAGE_ERROR: {
-        gchar*      debug;
-        GError*     err;
+        gchar*      debug = NULL;
+        GError*     err = NULL;
 
         if (pstBtrMgrSoGst) {
             g_mutex_lock(&pstBtrMgrSoGst->pipelineDataMutex);
@@ -1438,8 +1439,8 @@ btrMgr_SO_gstBusCallCb (
     }
 
     case GST_MESSAGE_WARNING:{
-        gchar*    debug;
-        GError*   warn;
+        gchar*    debug = NULL;
+        GError*   warn = NULL;
 
         gst_message_parse_warning (msg, &warn, &debug);
         BTRMGRLOG_DEBUG ("Debugging info: %s\n", (debug) ? debug : "none");

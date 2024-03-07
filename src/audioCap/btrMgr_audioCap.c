@@ -167,6 +167,7 @@ btrMgr_AC_acmDataCapture_InTask (
             if ((lpeBtrMgrAcmDCOp = g_async_queue_timeout_pop(pstBtrMgrAcHdl->pBtrMgrAcmDataCapGAOpQueue, li64usTimeout)) != NULL) {
                 leBtrMgrAcmDCCurOp = *((eBTRMgrACAcmDCOp*)lpeBtrMgrAcmDCOp);
                 g_free(lpeBtrMgrAcmDCOp);
+                lpeBtrMgrAcmDCOp = NULL;
                 BTRMGRLOG_DEBUG ("g_async_queue_timeout_pop %d\n", leBtrMgrAcmDCCurOp);
             }
         }
@@ -183,7 +184,7 @@ btrMgr_AC_acmDataCapture_InTask (
                 int                 li32BtrMgrAcmDCSockFlags;
                 int                 lerrno = 0;
 
-                lui16msTimeout = 1;
+                lui16msTimeout = 2;
                 BTRMGRLOG_INFO ("eBTRMgrACAcmDCStart\n");
 
                 if (!strlen(pstBtrMgrAcHdl->pcBtrMgrAcmSockPath)) {
