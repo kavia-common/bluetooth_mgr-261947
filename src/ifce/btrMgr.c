@@ -4819,6 +4819,9 @@ BTRMGR_GetPairedDevices (
 
                 strncpy(lpstBtrMgrPDevice->m_deviceAddress, lstBtrCoreListOfPDevices.devices[i].pcDeviceAddress,strlen(lstBtrCoreListOfPDevices.devices[i].pcDeviceAddress)-1);
 
+                lpstBtrMgrPDevice->m_ui32DevClassBtSpec = lstBtrCoreListOfPDevices.devices[i].ui32DevClassBtSpec;
+                lpstBtrMgrPDevice->m_ui16DevAppearanceBleSpec = lstBtrCoreListOfPDevices.devices[i].ui16DevAppearanceBleSpec;
+
                 BTRMGRLOG_INFO ("Paired Device ID = %lld Connected = %d\n", lstBtrCoreListOfPDevices.devices[i].tDeviceId, lstBtrCoreListOfPDevices.devices[i].bDeviceConnected);
                 BTRMGRLOG_INFO("Dev Address = %s Dev Type = %d \n",lpstBtrMgrPDevice->m_deviceAddress,lpstBtrMgrPDevice->m_deviceType);
 
@@ -5116,6 +5119,9 @@ BTRMGR_GetConnectedDevices (
                    strncpy (lpstBtrMgrPDevice->m_name,          lstBtrCoreListOfPDevices.devices[i].pcDeviceName,   (BTRMGR_NAME_LEN_MAX - 1));
                    strncpy (lpstBtrMgrPDevice->m_deviceAddress, lstBtrCoreListOfPDevices.devices[i].pcDeviceAddress,(BTRMGR_NAME_LEN_MAX - 1));
 
+                   lpstBtrMgrPDevice->m_ui32DevClassBtSpec = lstBtrCoreListOfPDevices.devices[i].ui32DevClassBtSpec;
+                   lpstBtrMgrPDevice->m_ui16DevAppearanceBleSpec = lstBtrCoreListOfPDevices.devices[i].ui16DevAppearanceBleSpec;
+
                    lpstBtrMgrPDevice->m_serviceInfo.m_numOfService = lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.numberOfService;
                    for (j = 0; j < lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.numberOfService; j++) {
                        lpstBtrMgrPDevice->m_serviceInfo.m_profileInfo[j].m_uuid = lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.profile[j].uuid_value;
@@ -5172,6 +5178,9 @@ BTRMGR_GetConnectedDevices (
 
                         strncpy (lpstBtrMgrSDevice->m_name,          lstBtrCoreListOfSDevices.devices[i].pcDeviceName,   (BTRMGR_NAME_LEN_MAX - 1));
                         strncpy (lpstBtrMgrSDevice->m_deviceAddress, lstBtrCoreListOfSDevices.devices[i].pcDeviceAddress,(BTRMGR_NAME_LEN_MAX - 1));
+
+                        lpstBtrMgrSDevice->m_ui32DevClassBtSpec = lstBtrCoreListOfSDevices.devices[i].ui32DevClassBtSpec;
+                        lpstBtrMgrSDevice->m_ui16DevAppearanceBleSpec = lstBtrCoreListOfSDevices.devices[i].ui16DevAppearanceBleSpec;
 
                         lpstBtrMgrSDevice->m_serviceInfo.m_numOfService = lstBtrCoreListOfSDevices.devices[i].stDeviceProfile.numberOfService;
                         for (j = 0; j < lstBtrCoreListOfSDevices.devices[i].stDeviceProfile.numberOfService; j++) {

@@ -444,6 +444,8 @@ typedef struct _BTRMGR_ConnectedDevice_t {
     unsigned char               m_isLowEnergyDevice;
     unsigned char               m_isConnected; /* This must be used only when m_isPaired is TRUE */
     BTRMGR_DevicePower_t        m_powerStatus;
+    unsigned int                m_ui32DevClassBtSpec;
+    unsigned short              m_ui16DevAppearanceBleSpec;
 } BTRMGR_ConnectedDevice_t;
 
 /**
