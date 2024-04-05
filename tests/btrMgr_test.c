@@ -27,7 +27,12 @@
 #endif
 
 #include "safec_lib.h"
+typedef enum _eUserInputStreamMode {
+    eWaitForUserInput,
+    eAutomaticallyHandleStreaming
+} eUserInputStreamMode;
 
+eUserInputStreamMode gIncomingConnectionMode = eWaitForUserInput;
 volatile int           wait                  = 1;
 int     uselection    = 0;
 int     cliDisabled   = 0;
@@ -35,6 +40,7 @@ int     cliArgCounter = 0;
 char**  gArgv;
 int     gArgc;
 BTRMgrDeviceHandle gDeviceHandle = 0;
+
 
 BTRMGR_LeCustomAdvertisement_t stCustomAdv =
 {
@@ -130,6 +136,10 @@ static void printOptions (void)
 #endif
     printf ("58. Get Device Battery Level\n");
     printf ("59. Quit\n");
+    printf ("\n");
+    printf ("<<Additional options to mimic UI behaviour>>\n");
+    printf ("60. Set Test Tool to Automatically Accept All Incoming Audio Connections and Start Streaming Out\n");
+    printf ("61. Set Test Tool to Wait For User Input To Accept Incoming Audio Connections and Start Streaming Out\n");
     printf ("\n\n");
     printf ("Please enter the option that you want to test\t");
 
@@ -183,8 +193,11 @@ static void printOptionsCli (void)
     printf ("37. Set StreamOut Type Auxiliary\n Usage: btrMgrTest 37\n");
 #endif
     printf ("55. Quit\n");
+    printf ("\n");
+    printf ("<<Additional options to mimic UI behaviour>>\n");
+    printf ("38. Set Test Tool to Automatically Accept All Incoming Connections and Start Streaming Out on audio connections\n");
+    printf ("39. Set Test Tool to Wait For User Input To Accept Incoming Connections\n");
     printf ("\n\n");
-
     return;
 }
 
@@ -389,14 +402,53 @@ BTRMGR_Result_t eventCallback (BTRMGR_EventMessage_t event)
         }
         break;
     case BTRMGR_EVENT_RECEIVED_EXTERNAL_CONNECT_REQUEST:
-        printf ("\tReceiver External Connect Request\n");
-        printf ("\t DevHandle =  %lld\n", event.m_externalDevice.m_deviceHandle);
-        printf ("\t DevName   = %s\n", event.m_externalDevice.m_name);
-        printf ("\t DevAddr   = %s\n", event.m_externalDevice.m_deviceAddress);
-        printf ("\t Enter Option 23 to Accept Connect Request\n");
-        printf ("\t Enter Option 24 to Deny Connect Request\n");
-        gDeviceHandle = event.m_externalDevice.m_deviceHandle;
+    {
+        if (gIncomingConnectionMode == eWaitForUserInput)
+        {
+            printf ("\tReceiver External Connect Request (user input mode)\n");
+            printf ("\t DevHandle =  %lld\n", event.m_externalDevice.m_deviceHandle);
+            printf ("\t DevName   = %s\n", event.m_externalDevice.m_name);
+            printf ("\t DevAddr   = %s\n", event.m_externalDevice.m_deviceAddress);
+            printf ("\t Enter Option 23 to Accept Connect Request\n");
+            printf ("\t Enter Option 24 to Deny Connect Request\n");
+            gDeviceHandle = event.m_externalDevice.m_deviceHandle;
+        }
+        else
+        {
+            printf ("\tReceived External Connect Request (automatic connection mode)\n");
+            printf ("\t DevHandle =  %lld\n", event.m_externalDevice.m_deviceHandle);
+            printf ("\t DevName   = %s\n", event.m_externalDevice.m_name);
+            printf ("\t DevAddr   = %s\n", event.m_externalDevice.m_deviceAddress);
+            printf ("\t<<<<AUTOMATICALLY ACCEPTING REQUEST>>>>");
+            BTRMGR_EventResponse_t  lstBtrMgrEvtRsp;
+            BTRMGR_Result_t rc = BTRMGR_RESULT_SUCCESS;
+            MEMSET_S(&lstBtrMgrEvtRsp, sizeof(lstBtrMgrEvtRsp), 0, sizeof(lstBtrMgrEvtRsp));
+
+            lstBtrMgrEvtRsp.m_deviceHandle = event.m_externalDevice.m_deviceHandle;
+            lstBtrMgrEvtRsp.m_eventType = BTRMGR_EVENT_RECEIVED_EXTERNAL_CONNECT_REQUEST;
+            lstBtrMgrEvtRsp.m_eventResp = 1;
+
+            if (BTRMGR_RESULT_SUCCESS != BTRMGR_SetEventResponse(0, &lstBtrMgrEvtRsp)) {
+                printf ("Failed to send event response");
+            }
+
+            if ((event.m_externalDevice.m_deviceType == BTRMGR_DEVICE_TYPE_WEARABLE_HEADSET) &&
+                (event.m_externalDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HANDSFREE) &&
+                (event.m_externalDevice.m_deviceType == BTRMGR_DEVICE_TYPE_LOUDSPEAKER) &&
+                (event.m_externalDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HEADPHONES) &&
+                (event.m_externalDevice.m_deviceType == BTRMGR_DEVICE_TYPE_PORTABLE_AUDIO) &&
+                (event.m_externalDevice.m_deviceType == BTRMGR_DEVICE_TYPE_CAR_AUDIO) &&
+                (event.m_externalDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HIFI_AUDIO_DEVICE)) {
+                printf ("\t<<<<AUTOMATICALLY STARTING STREAMING OUT>>>>");
+                rc = BTRMGR_StartAudioStreamingOut(0, event.m_externalDevice.m_deviceHandle, (1 << 0));
+                if (BTRMGR_RESULT_SUCCESS != rc)
+                    printf ("failed\n");
+                else
+                    printf ("\nSuccess.... \n");
+            }
+        }
         break;
+    }
 #ifndef LE_MODE
     case BTRMGR_EVENT_RECEIVED_EXTERNAL_PLAYBACK_REQUEST:
         printf ("\tReceiver External Playback Request\n");
@@ -1860,6 +1912,14 @@ int main(int argc, char *argv[])
                     }
                     break;
                 }
+            case 60:
+                printf("Setting to always accept incoming connections and start streaming out");
+                gIncomingConnectionMode = eAutomaticallyHandleStreaming;
+                break;
+            case 61:
+                printf("Setting to always ask user about incoming connections and not automatically start streaming out");
+                gIncomingConnectionMode = eWaitForUserInput;
+                break;
             case 59:
                 loop = 0;
                 break;

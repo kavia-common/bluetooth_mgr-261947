@@ -600,7 +600,7 @@ BTRMgr_SO_GstStart (
 
     GstElement* pipeline    = (GstElement*)pstBtrMgrSoGst->pPipeline;
     GstElement* appsrc      = (GstElement*)pstBtrMgrSoGst->pSrc;
-    GstElement* volume      = (GstElement*)pstBtrMgrSoGst->pVolume;
+    // GstElement* volume      = (GstElement*)pstBtrMgrSoGst->pVolume;
     GstElement* delay       = (GstElement*)pstBtrMgrSoGst->pDelay;
     GstElement* fdsink      = (GstElement*)pstBtrMgrSoGst->pSink;
     GstElement* audconvert  = (GstElement*)pstBtrMgrSoGst->pAudioConv;
@@ -620,14 +620,15 @@ BTRMgr_SO_GstStart (
         BTRMGRLOG_ERROR ("Incorrect State to perform Operation\n");
         return eBTRMgrSOGstFailure;
     }
-
+    BTRMGRLOG_INFO("Checking if resampling needed from rate: %d channels: %d to rate: %d channels:%d\n", ai32InRate, ai32InChannels, ai32OutRate, ai32OutChannels);
     if (((ai32InRate != ai32OutRate) || (ai32InChannels != ai32OutChannels)) && audconvert && audresample) {
         //TODO: Audio resampling from 48KHz to 44.1KHz results in some timestamp issues
         //      and discontinuties which we need to fix. Audio channel transition from 
         //      Stereo to Mono
+        BTRMGRLOG_INFO("Adding new elements to resample and convert\n");
         gst_bin_add_many(GST_BIN(pipeline), audconvert, audresample, NULL);
-        gst_element_unlink(volume, audenc);
-        gst_element_link_many (volume, audconvert, audresample, audenc, NULL);
+        gst_element_unlink(delay, audenc);
+        gst_element_link_many (delay, audconvert, audresample, audenc, NULL);
     }
 
     pstBtrMgrSoGst->gstClkTStamp = 0;
