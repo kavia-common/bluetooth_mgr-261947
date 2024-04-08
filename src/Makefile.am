@@ -19,7 +19,11 @@
 if LE_ONLY
 SUBDIRS = persistIf sysDiag columbo leOnboarding batteryService rpc ifce
 else
+if !STREAM_IN_SUPPORTED
+SUBDIRS = audioCap streamOut persistIf sysDiag columbo leOnboarding rpc ifce
+else
 SUBDIRS = audioCap streamOut streamIn persistIf sysDiag columbo leOnboarding rpc ifce
+endif
 endif
 
 if USE_RPC_IARM

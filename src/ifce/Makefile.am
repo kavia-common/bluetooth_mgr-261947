@@ -25,11 +25,16 @@ AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include -I${top_srcdir}/include/comm
 
 libBTMgr_la_LIBADD = $(top_builddir)/src/persistIf/libbtrMgrPersistInterface.la $(top_builddir)/src/sysDiag/libbtrMgrSysDiag.la  $(top_builddir)/src/columbo/libbtrMgrColumbo.la $(top_builddir)/src/leOnboarding/libbtrMgrLeOnboarding.la $(top_builddir)/src/batteryService/libbtrMgrbatteryService.la
 else
+if !STREAM_IN_SUPPORTED
+AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include -I${top_srcdir}/include/common -I${top_srcdir}/include/persistIf -I${top_srcdir}/include/audioCap -I${top_srcdir}/include/streamOut -I${top_srcdir}/include/logger -I${top_srcdir}/include/sysDiag -I${top_srcdir}/include/columbo -I${top_srcdir}/include/leOnboarding -I${top_srcdir}/include/safec -I=${includedir} ${GLIB_CFLAGS} ${RPC_FLAGS} ${SAFEC_CFLAGS} -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/wdmp-c -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}
+
+libBTMgr_la_LIBADD = $(top_builddir)/src/audioCap/libbtrMgrAudioCapture.la $(top_builddir)/src/persistIf/libbtrMgrPersistInterface.la $(top_builddir)/src/streamOut/libbtrMgrStreamOut.la $(top_builddir)/src/sysDiag/libbtrMgrSysDiag.la  $(top_builddir)/src/columbo/libbtrMgrColumbo.la $(top_builddir)/src/leOnboarding/libbtrMgrLeOnboarding.la
+else
 AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include -I${top_srcdir}/include/common -I${top_srcdir}/include/persistIf -I${top_srcdir}/include/audioCap -I${top_srcdir}/include/streamOut -I${top_srcdir}/include/streamIn -I${top_srcdir}/include/logger -I${top_srcdir}/include/sysDiag -I${top_srcdir}/include/columbo -I${top_srcdir}/include/leOnboarding -I${top_srcdir}/include/safec -I=${includedir} ${GLIB_CFLAGS} ${RPC_FLAGS} ${SAFEC_CFLAGS} -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/wdmp-c -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}
 
 libBTMgr_la_LIBADD = $(top_builddir)/src/audioCap/libbtrMgrAudioCapture.la $(top_builddir)/src/persistIf/libbtrMgrPersistInterface.la $(top_builddir)/src/streamOut/libbtrMgrStreamOut.la $(top_builddir)/src/streamIn/libbtrMgrStreamIn.la $(top_builddir)/src/sysDiag/libbtrMgrSysDiag.la  $(top_builddir)/src/columbo/libbtrMgrColumbo.la $(top_builddir)/src/leOnboarding/libbtrMgrLeOnboarding.la
 endif
-
+endif
 AM_LDFLAGS = $(GLIB_LDFLAGS) $(GLIB_LIBS) $(GTHREAD_LIBS) $(BTRCORE_LIBS) $(RDKLOGGER_LIBS) $(SAFEC_LFLAGS) -lssl -lcrypto
 
 if WITH_PI_BUILD

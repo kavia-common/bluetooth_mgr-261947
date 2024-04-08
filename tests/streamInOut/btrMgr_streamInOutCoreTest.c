@@ -36,7 +36,9 @@
 #include "btrMgr_Types.h"
 #include "btrMgr_mediaTypes.h"
 #include "btrMgr_streamOut.h"
+#ifdef STREAM_IN_SUPPORTED
 #include "btrMgr_streamIn.h"
+#endif
 #include "btrMgr_audioCap.h"
 
 #include "safec_lib.h"
@@ -46,7 +48,9 @@ typedef struct appDataStruct{
     stBTRCoreDevMediaInfo   stBtrCoreDevMediaInfo;
     tBTRMgrAcHdl            hBTRMgrAcHdl;
     tBTRMgrSoHdl            hBTRMgrSoHdl;
+#ifdef STREAM_IN_SUPPORTED
     tBTRMgrSiHdl            hBTRMgrSiHdl;
+#endif
     unsigned long           bytesWritten;
     unsigned int            inSampleRate;
     unsigned int            inChannels;
@@ -2013,9 +2017,12 @@ streamInLiveTestMainAlternateStart (
     stBTRMgrInASettings* apstBtrMgrSiInASettings,
     appDataStruct*       pstAppData
 ) {
+
+#ifndef STREAM_IN_SUPPORTED
+    fprintf(stderr, "STREAMING IN NOT SUPPORTED");
+    return -1;
+#else
     int     inBytesToEncode= IN_BUF_SIZE;
-
-
     if (eBTRMgrSuccess != BTRMgr_SI_Init(&pstAppData->hBTRMgrSiHdl, NULL, NULL)) {
         fprintf(stderr, "BTRMgr_SI_Init - FAILED\n");
         return -1;
@@ -2033,6 +2040,7 @@ streamInLiveTestMainAlternateStart (
     printf("BT AUDIO IN - STARTED \n");
 
     return 0;
+#endif
 }
 
 
@@ -2040,6 +2048,10 @@ static int
 streamInLiveTestMainAlternateStop (
     appDataStruct*  pstAppData
 ) {
+#ifndef STREAM_IN_SUPPORTED
+    fprintf(stderr, "STREAMING IN NOT SUPPORTED");
+    return -1;
+#else
     int ret = 0;
 
     if (pstAppData->hBTRMgrSiHdl == NULL) {
@@ -2065,4 +2077,5 @@ streamInLiveTestMainAlternateStop (
     printf("BT AUDIO IN - STOPPED\n");
 
     return ret;
+#endif
 }

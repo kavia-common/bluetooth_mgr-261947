@@ -20,9 +20,14 @@ SUBDIRS =
 
 INCLUDE_FILES =
 
-AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include/common -I${top_srcdir}/include/audioCap -I${top_srcdir}/include/streamOut -I${top_srcdir}/include/streamIn -I${top_srcdir}/include/safec
 bin_PROGRAMS = btrMgrStreamInOutCoreTest
 
 btrMgrStreamInOutCoreTest_SOURCES = btrMgr_streamInOutCoreTest.c
 btrMgrStreamInOutCoreTest_CFLAGS = $(INCLUDE_FILES) $(GLIB_CFLAGS) $(GTHREAD_CFLAGS) $(SAFEC_CFLAGS)
+if STREAM_IN_SUPPORTED
 btrMgrStreamInOutCoreTest_LDADD = $(top_builddir)/src/audioCap/libbtrMgrAudioCapture.la $(top_builddir)/src/streamOut/libbtrMgrStreamOut.la $(top_builddir)/src/streamIn/libbtrMgrStreamIn.la $(BTRCORE_LIBS) $(GTHREAD_LIBS) $(SAFEC_LFLAGS)
+AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include/common -I${top_srcdir}/include/audioCap -I${top_srcdir}/include/streamOut -I${top_srcdir}/include/streamIn -I${top_srcdir}/include/safec
+else
+btrMgrStreamInOutCoreTest_LDADD = $(top_builddir)/src/audioCap/libbtrMgrAudioCapture.la $(top_builddir)/src/streamOut/libbtrMgrStreamOut.la $(BTRCORE_LIBS) $(GTHREAD_LIBS) $(SAFEC_LFLAGS)
+AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include/common -I${top_srcdir}/include/audioCap -I${top_srcdir}/include/streamOut -I${top_srcdir}/include/safec
+endif

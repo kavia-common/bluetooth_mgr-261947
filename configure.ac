@@ -209,6 +209,26 @@ AC_ARG_ENABLE([rbusrpc],
 	      [remotepcrbus=false])
 AM_CONDITIONAL([USE_RPC_RBUS], [test "x$remotepcrbus" = xtrue])
 
+AC_ARG_ENABLE([streaming-in],
+              AS_HELP_STRING([--enable-streaming-in],[enable streaming in (a2dp sink) (default is yes)]),
+              [
+               case "${enableval}" in
+                yes) ENABLE_STREAMING_IN=true ;;
+                no)  ENABLE_STREAMING_IN=false ;;
+                *) AC_MSG_ERROR([bad value ${enableval} for --enable-streaming-in]) ;;
+               esac
+               if test "$ENABLE_STREAMING_IN" = true; then
+                 AC_DEFINE(STREAM_IN_SUPPORTED, 1, [Enabled ENABLE_STREAMING_IN flag])
+               else
+                [echo "Not enabled auto connect feature flag"]
+               fi
+              ],
+              [
+               ENABLE_STREAMING_IN=true
+               AC_DEFINE(STREAM_IN_SUPPORTED, 1, [Enabled ENABLE_STREAMING_IN flag])
+               ])
+AM_CONDITIONAL([STREAM_IN_SUPPORTED], [test "x$ENABLE_STREAMING_IN" = xtrue])
+
 AC_ARG_ENABLE([leonly],
         [AS_HELP_STRING([--enable-leonly],[enable le device only])],
         [

@@ -43,7 +43,9 @@
 #include "btrMgr_mediaTypes.h"
 #include "btrMgr_streamOut.h"
 #include "btrMgr_audioCap.h"
+#ifdef STREAM_IN_SUPPORTED
 #include "btrMgr_streamIn.h"
+#endif
 #endif
 #include "btrMgr_persistIface.h"
 #include "btrMgr_SysDiag.h"
@@ -397,7 +399,9 @@ static gboolean btrMgr_PostOutOfRangeHoldOffTimerCb(gpointer user_data);
 static eBTRMgrRet btrMgr_ACDataReadyCb (void* apvAcDataBuf, unsigned int aui32AcDataLen, void* apvUserData);
 static eBTRMgrRet btrMgr_ACStatusCb (stBTRMgrMediaStatus* apstBtrMgrAcStatus, void* apvUserData);
 static eBTRMgrRet btrMgr_SOStatusCb (stBTRMgrMediaStatus* apstBtrMgrSoStatus, void* apvUserData);
+#ifdef STREAM_IN_SUPPORTED
 static eBTRMgrRet btrMgr_SIStatusCb (stBTRMgrMediaStatus* apstBtrMgrSiStatus, void* apvUserData);
+#endif
 #endif
 static eBTRMgrRet btrMgr_SDStatusCb (stBTRMgrSysDiagStatus* apstBtrMgrSdStatus, void* apvUserData);
 
@@ -2168,16 +2172,19 @@ btrMgr_StartReceivingAudio (
     eBTRCoreDevMediaType aenBtrCoreDevInMType,
     void*                apstBtrCoreDevInMCodecInfo
 ) {
+#ifdef STREAM_IN_SUPPORTED
     eBTRMgrRet          lenBtrMgrRet = eBTRMgrSuccess;
     int                 inBytesToEncode = 3072;
     stBTRMgrInASettings lstBtrMgrSiInASettings;
-
-
+#endif
     if ((ghBTRMgrDevHdlCurStreaming != 0) || (inMTUSize == 0)) {
         return eBTRMgrFailInArg;
     }
+#ifndef STREAM_IN_SUPPORTED
+    BTRMGRLOG_INFO("Streaming in not supported\n");
+    return eBTRMgrFailure;
 
-
+#else //STREAM_IN_SUPPORTED
     /* Reset the buffer */
     MEMSET_S(&lstBtrMgrSiInASettings, sizeof(lstBtrMgrSiInASettings), 0, sizeof(lstBtrMgrSiInASettings));
 
@@ -2328,19 +2335,24 @@ btrMgr_StartReceivingAudio (
         free(lstBtrMgrSiInASettings.pstBtrMgrInCodecInfo);
 
     return lenBtrMgrRet;
+#endif //STREAM_IN_SUPPORTED
 }
 
 static eBTRMgrRet
 btrMgr_StopReceivingAudio (
     void
 ) {
+#ifdef STREAM_IN_SUPPORTED
     eBTRMgrRet  lenBtrMgrRet = eBTRMgrSuccess;
-
+#endif
     if (ghBTRMgrDevHdlCurStreaming == 0) {
         return eBTRMgrFailInArg;
     }
+#ifndef STREAM_IN_SUPPORTED
+    BTRMGRLOG_INFO("Streaming in not supported\n");
+    return eBTRMgrFailure;
 
-
+#else
     if ((lenBtrMgrRet = BTRMgr_SI_SendEOS(gstBTRMgrStreamingInfo.hBTRMgrSiHdl)) != eBTRMgrSuccess) {
         BTRMGRLOG_ERROR ("BTRMgr_SI_SendEOS FAILED\n");
     }
@@ -2356,6 +2368,7 @@ btrMgr_StopReceivingAudio (
     gstBTRMgrStreamingInfo.hBTRMgrSiHdl = NULL;
 
     return lenBtrMgrRet;
+#endif
 }
 
 static eBTRMgrRet btrMgr_UpdateDynamicDelay(unsigned short newDelay)
@@ -8048,7 +8061,7 @@ btrMgr_SOStatusCb (
     return leBtrMgrSoRet;
 }
 
-
+#ifdef STREAM_IN_SUPPORTED
 static eBTRMgrRet
 btrMgr_SIStatusCb (
     stBTRMgrMediaStatus*    apstBtrMgrSiStatus,
@@ -8082,7 +8095,7 @@ btrMgr_SIStatusCb (
     return leBtrMgrSiRet;
 }
 #endif
-
+#endif
 static eBTRMgrRet
 btrMgr_SDStatusCb (
     stBTRMgrSysDiagStatus*  apstBtrMgrSdStatus,
@@ -9328,14 +9341,18 @@ btrMgr_MediaStatusCb (
             break;
         case eBTRCoreMediaPlyrVolume:
             {
-                stBTRMgrMediaStatus lstBtrMgrSiStatus;
+#ifndef STREAM_IN_SUPPORTED
+                BTRMGRLOG_INFO("Streaming in not supported\n");
+                return eBTRMgrFailure;
+
+#else
+                 stBTRMgrMediaStatus lstBtrMgrSiStatus;
 
                 lstBtrMgrSiStatus.eBtrMgrState  = eBTRMgrStateUnknown;
                 lstBtrMgrSiStatus.eBtrMgrSFreq  = eBTRMgrSFreqUnknown;
                 lstBtrMgrSiStatus.eBtrMgrSFmt   = eBTRMgrSFmtUnknown;
                 lstBtrMgrSiStatus.eBtrMgrAChan  = eBTRMgrAChanUnknown;
                 lstBtrMgrSiStatus.ui8Volume     = mediaStatus->m_mediaPlayerVolume;
-
                 if (gstBTRMgrStreamingInfo.hBTRMgrSiHdl &&
                     ((lstEventMessage.m_mediaInfo.m_deviceType == BTRMGR_DEVICE_TYPE_SMARTPHONE) ||
                      (lstEventMessage.m_mediaInfo.m_deviceType == BTRMGR_DEVICE_TYPE_TABLET))) {
@@ -9343,6 +9360,7 @@ btrMgr_MediaStatusCb (
                         BTRMGRLOG_WARN ("BTRMgr_SI_SetStatus FAILED - eBTRCoreMediaPlyrVolume\n");
                     }
                 }
+#endif
             }
             break;
         case eBTRCoreMediaElementInScope:
