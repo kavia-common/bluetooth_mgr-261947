@@ -9052,8 +9052,18 @@ btrMgr_ConnectionInAuthenticationCb (
         /* PairedList updation is necessary for Connect event than Disconnect event */
         BTRMGR_GetPairedDevices (gDefaultAdapterContext.adapter_number, &gListOfPairedDevices);
 
+        unsigned int ui32MProductId = 0, MVendorId = 0;
+        if (eBTRMgrSuccess == btrMgr_GetDeviceProductDetails(apstConnCbInfo->stKnownDevice.tDeviceId, &ui32MProductId, &MVendorId)) {
+            BTRMGRLOG_INFO("i32MProductId - %u MVendorId - %u\n",ui32MProductId,MVendorId);
+        } else {
+            BTRMGRLOG_INFO("Getting the product details failed ... \n");
+        }
+
         if (btrMgr_GetDevPaired(apstConnCbInfo->stKnownDevice.tDeviceId) &&
-            (ghBTRMgrDevHdlLastDisconnected != apstConnCbInfo->stKnownDevice.tDeviceId)) {
+            !((ghBTRMgrDevHdlLastDisconnected == apstConnCbInfo->stKnownDevice.tDeviceId) &&
+            ((BTRMGR_XBOX_ELITE_VENDOR_ID == MVendorId && BTRMGR_XBOX_ELITE_PRODUCT_ID == ui32MProductId) ||
+            (BTRMGR_XBOX_GAMESIR_VENDOR_ID == MVendorId && BTRMGR_XBOX_GAMESIR_PRODUCT_ID == ui32MProductId) ||
+            (BTRMGR_NINTENDO_GAMESIR_VENDOR_ID == MVendorId && BTRMGR_NINTENDO_GAMESIR_PRODUCT_ID == ui32MProductId)))) {
             BTRMGR_EventMessage_t lstEventMessage;
 
             MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
@@ -9078,20 +9088,20 @@ btrMgr_ConnectionInAuthenticationCb (
                 else
                     *api32ConnInAuthResp = gAcceptConnection;
 
+                /* Updating this flag here to allow posting the out of range event since the HID device
+                 * is getting autoconnected after disconnect when it has been powered ON.
+                 */
+                if (*api32ConnInAuthResp == 1) {
+                    gIsUserInitiated = 0;
+                }
 
                 gEventRespReceived = 0;
             }
 
-            unsigned int ui32MProductId = 0, MVendorId = 0;
-            if (eBTRMgrSuccess == btrMgr_GetDeviceProductDetails(apstConnCbInfo->stKnownDevice.tDeviceId, &ui32MProductId, &MVendorId)) {
-                if ((BTRMGR_XBOX_ELITE_VENDOR_ID == MVendorId) && (BTRMGR_XBOX_ELITE_PRODUCT_ID == ui32MProductId)) {
-                    gEliteIncomCon = 1;
-                }
-            } else {
-                BTRMGRLOG_ERROR("Getting the product details failed ...\n");
+            if ((BTRMGR_XBOX_ELITE_VENDOR_ID == MVendorId) && (BTRMGR_XBOX_ELITE_PRODUCT_ID == ui32MProductId)) {
+                gEliteIncomCon = 1;
             }
 
-            gEliteIncomCon = 1;
             BTRMGRLOG_WARN ("Incoming Connection accepted - %d\n", *api32ConnInAuthResp);
         }
         else {
