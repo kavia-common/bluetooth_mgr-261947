@@ -2687,8 +2687,6 @@ btrMgr_StartAudioStreamingOut (
 
     do {
         unsigned short  ui16DevMediaBitrate = 0;
-	/* Post reboot of device the ghBTRMgrDevHdlLastPaired has to be updated with the last paired device */
-        ghBTRMgrDevHdlLastPaired = listOfPDevices.devices[i].tDeviceId;
         /* Connect the device  - If the device is not connected, Connect to it */
         if (aui32ConnectRetryIdx) {
             lenBtrMgrRet = btrMgr_ConnectToDevice(aui8AdapterIdx, listOfPDevices.devices[i].tDeviceId, streamOutPref, BTRMGR_CONNECT_RETRY_ATTEMPTS, BTRMGR_DEVCONN_CHECK_RETRY_ATTEMPTS);
@@ -8985,10 +8983,18 @@ btrMgr_ConnectionInAuthenticationCb (
              (apstConnCbInfo->stKnownDevice.enDeviceType == enBTRCore_DC_HIFIAudioDevice)   ||
              (apstConnCbInfo->stKnownDevice.enDeviceType == enBTRCore_DC_Headphones)) {
 
-        BTRMGRLOG_WARN ("Incoming Connection from BT Speaker/Headset\n");
+        BTRMGRLOG_WARN ("Incoming Connection from BT Speaker/Headset PrevDeviceState : %d CurrDeviceState : %d\n",apstConnCbInfo->eDevicePrevState,apstConnCbInfo->eDeviceCurrState);
 
+#ifdef AUTO_CONNECT_ENABLED
         if ((btrMgr_GetDevPaired(apstConnCbInfo->stKnownDevice.tDeviceId))
-          && ghBTRMgrDevHdlCurStreaming == 0 ) {
+             && ghBTRMgrDevHdlCurStreaming == 0 ) {
+#else
+        if ((btrMgr_GetDevPaired(apstConnCbInfo->stKnownDevice.tDeviceId))
+             && ghBTRMgrDevHdlCurStreaming == 0 &&
+             (enBTRCoreDevStLost == apstConnCbInfo->eDevicePrevState ||
+             enBTRCoreDevStPaired == apstConnCbInfo->eDevicePrevState ||
+             enBTRCoreDevStConnecting == apstConnCbInfo->eDeviceCurrState)) {
+#endif
             BTRMGRLOG_DEBUG ("Paired - Last Connected device...\n");
 #ifndef LE_MODE
             if (gIsAudOutStartupInProgress != BTRMGR_STARTUP_AUD_INPROGRESS) {
@@ -9002,7 +9008,6 @@ btrMgr_ConnectionInAuthenticationCb (
                 if (gfpcBBTRMgrEventOut) {
                     gfpcBBTRMgrEventOut(lstEventMessage);     /* Post a callback */
                 }
-
 
                 {   /* Max 200msec timeout - Polled at 50ms second interval */
                     unsigned int ui32sleepIdx = 4;

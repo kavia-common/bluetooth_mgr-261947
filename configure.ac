@@ -209,6 +209,23 @@ AC_ARG_ENABLE([rbusrpc],
 	      [remotepcrbus=false])
 AM_CONDITIONAL([USE_RPC_RBUS], [test "x$remotepcrbus" = xtrue])
 
+AC_ARG_ENABLE([autoconnectfeature],
+              AS_HELP_STRING([--enable-autoconnectfeature],[enable autoconnectfeature (default is no)]),
+              [
+               case "${enableval}" in
+                yes) ENABLE_AUTO_CONNECT=true ;;
+                no)  ENABLE_AUTO_CONNECT=false ;;
+                *) AC_MSG_ERROR([bad value ${enableval} for --enable-autoconnectfeature]) ;;
+               esac
+               if test "$ENABLE_AUTO_CONNECT" = true; then
+                 AC_DEFINE(AUTO_CONNECT_ENABLED, 1, [Enabled ENABLE_AUTO_CONNECT flag])
+               else
+                [echo "Not enabled auto connect feature flag"]
+               fi
+              ],
+              [ENABLE_AUTO_CONNECT=false])
+AM_CONDITIONAL([AUTO_CONNECT_ENABLED], [test "x$ENABLE_AUTO_CONNECT" = xtrue])
+
 AC_ARG_ENABLE([streaming-in],
               AS_HELP_STRING([--enable-streaming-in],[enable streaming in (a2dp sink) (default is yes)]),
               [
