@@ -2669,7 +2669,7 @@ btrMgr_StartAudioStreamingOut (
     eBTRMgrRet                  lenBtrMgrRet    = eBTRMgrSuccess;
     enBTRCoreRet                lenBtrCoreRet   = enBTRCoreSuccess;
     unsigned char               isFound = 0;
-    int                         i = 0;
+    int                         i = 0, j = 0;
     int                         deviceFD = 0;
     int                         deviceReadMTU = 0;
     int                         deviceWriteMTU = 0;
@@ -2733,10 +2733,25 @@ btrMgr_StartAudioStreamingOut (
     }
 
 
-    for (i = 0; i < listOfPDevices.numberOfDevices; i++) {
-        if (ahBTRMgrDevHdl == listOfPDevices.devices[i].tDeviceId) {
+    for (j = 0; j < listOfPDevices.numberOfDevices; j++) {
+        //device is in paired list
+        if (ahBTRMgrDevHdl == listOfPDevices.devices[j].tDeviceId) {
             isFound = 1;
-            break;
+            i = j; //i represents the target device position in the paired device array in the remainder of the function
+        }
+        BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, listOfPDevices.devices[j].tDeviceId, &lenBTRCoreDevTy, &lenBTRCoreDevCl);
+        //there is another audio device connected but not streaming out, disconnect it
+        if (listOfPDevices.devices[j].tDeviceId != ahBTRMgrDevHdl &&
+           (lenBTRCoreDevTy == enBTRCoreSpeakers || lenBTRCoreDevTy == enBTRCoreHeadSet) &&
+           listOfPDevices.devices[j].bDeviceConnected == true)
+        {
+            BTRMGRLOG_DEBUG("Device: %lld is connected but not streaming out\n", listOfPDevices.devices[j].tDeviceId);
+            if (BTRCore_DisconnectDevice(ghBTRCoreHdl, listOfPDevices.devices[j].tDeviceId, listOfPDevices.devices[j].enDeviceType) != enBTRCoreSuccess)
+            {
+                BTRMGRLOG_ERROR("Audio device connected but we could not disconnect\n");
+                ghBTRMgrDevHdlStreamStartUp = 0;
+                return eBTRMgrFailure;
+            }
         }
     }
 
