@@ -87,6 +87,12 @@
 #define BTMGR_FLUSH_TIMEOUT_LARGE_MTU_INTERVAL_MS 255
 #define BTMGR_LARGE_MTU_THRESHOLD 800
 
+#ifdef RDKTV_PERSIST_VOLUME_SKY
+#define BTRMGR_DEFAULT_SET_VOLUME_INTERVAL             2
+#define BTRMGR_SKIP_VOLUME_UPDATE_INTERVAL             6
+#define BTRMGR_DEFAULT_CONNECTION_IN_PROGRESS_INTERVAL 2
+#endif
+
 typedef enum _BTRMGR_DiscoveryState_t {
     BTRMGR_DISCOVERY_ST_UNKNOWN,
     BTRMGR_DISCOVERY_ST_STARTED,
@@ -149,6 +155,9 @@ static BTRMgrDeviceHandle               ghBTRMgrDevHdlLastDisconnected = 0;
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlLastPaired    = 0;
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlCurStreaming  = 0;
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlStreamStartUp = 0;
+#ifdef RDKTV_PERSIST_VOLUME_SKY
+static BTRMgrDeviceHandle               ghBTRMgrDevHdlVolSetupInProgress = 0;
+#endif
 
 static BTRMGR_DiscoveryHandle_t         ghBTRMgrDiscoveryHdl;
 static BTRMGR_DiscoveryHandle_t         ghBTRMgrBgDiscoveryHdl;
@@ -197,6 +206,12 @@ static BOOLEAN                          gIsAdvertisementSet         = FALSE;
 static BOOLEAN                          gIsDeviceAdvertising        = FALSE;
 static BOOLEAN                          gIsDiscoveryOpInternal      = FALSE;
 static BOOLEAN                          gEliteIncomCon              = FALSE;
+#ifdef RDKTV_PERSIST_VOLUME_SKY
+static BOOLEAN                          gSkipVolumeUpdate           = FALSE;
+static volatile guint                   gSkipVolumeUpdateTimeoutRef = 0;
+static volatile guint                   gDefaultSetVolumeTimeoutRef = 0;
+static volatile guint                   gDefaultConInProgressTimeoutRef = 0;
+#endif
 
 #ifdef LE_MODE
 static BOOLEAN                          gCellularModemTstOverride   = FALSE;
@@ -304,7 +319,14 @@ static inline void btrMgr_ClearDisconnDevHoldOffTimer(void);
 static inline void btrMgr_SetDisconnDevHoldOffTimer(tBTRCoreDevId aBTRCoreDevId);
 static inline void btrMgr_PostDeviceOORHoldOffTimer(stBTRCoreDevStatusCBInfo*   p_StatusCB);
 static inline void btrMgr_ClearDeviceOORHoldOffTimer(void);
-
+#ifdef RDKTV_PERSIST_VOLUME_SKY
+static inline void btrMgr_SetVolumeHoldOffTimer(stBTRCoreMediaStatusCBInfo*  mediaStatusCB);
+static inline void btrMgr_ClearVolumeHoldOffTimer(void);
+static inline void btrMgr_ResetSkipVolumeUpdateTimer(void);
+static inline void btrMgr_ClearSkipVolumeUpdateTimer(void);
+static inline void btrMgr_SetConInProgressStatusHoldOffTimer(void);
+static inline void btrMgr_ClearConInProgressStatusHoldOffTimer(void);
+#endif
 static inline void btrMgr_SetDisconnectStatusHoldOffTimer (void);
 static inline void btrMgr_ClearDisconnectStatusHoldOffTimer (void);
 
@@ -394,6 +416,11 @@ static gboolean btrMgr_PairCompleteRstTimerCb (gpointer gptr);
 static gboolean btrmgr_DisconnectDeviceTimerCb (gpointer gptr);
 static gboolean btrMgr_CheckDisconnectionStatus (gpointer gptr);
 static gboolean btrMgr_PostOutOfRangeHoldOffTimerCb(gpointer user_data);
+#ifdef RDKTV_PERSIST_VOLUME_SKY
+static gboolean btrMgr_SetVolumeHoldOffTimerCb (gpointer gptr);
+static gboolean ResetVolumeUpdateFlagCb(gpointer data);
+static gboolean btrMgr_ClearConnectionInProgressflagCb(gpointer data);
+#endif
 
 #ifndef LE_MODE
 static eBTRMgrRet btrMgr_ACDataReadyCb (void* apvAcDataBuf, unsigned int aui32AcDataLen, void* apvUserData);
@@ -909,6 +936,68 @@ static inline void btrMgr_ClearDeviceOORHoldOffTimer(void)
    }
 }
 
+#ifdef RDKTV_PERSIST_VOLUME_SKY
+static inline void btrMgr_ResetSkipVolumeUpdateTimer(void)
+{
+    GSource* source = g_timeout_source_new(BTRMGR_SKIP_VOLUME_UPDATE_INTERVAL * 1000);
+    g_source_set_priority(source, G_PRIORITY_DEFAULT);
+    g_source_set_callback(source, (GSourceFunc)ResetVolumeUpdateFlagCb, NULL, NULL);
+
+    gSkipVolumeUpdateTimeoutRef = g_source_attach(source, gmainContext);
+    g_source_unref(source);
+
+    BTRMGRLOG_INFO (" gSkipVolumeUpdateTimeoutRef set to  +%u  seconds || TimeOutReference : %u\n", BTRMGR_SKIP_VOLUME_UPDATE_INTERVAL, gSkipVolumeUpdateTimeoutRef);
+}
+
+static inline void btrMgr_ClearSkipVolumeUpdateTimer(void)
+{
+    if (gSkipVolumeUpdateTimeoutRef) {
+        BTRMGRLOG_DEBUG ("Cancelling previous volume update hold off TimeOut Session : %u\n", gSkipVolumeUpdateTimeoutRef);
+        g_source_destroy(g_main_context_find_source_by_id(gmainContext, gSkipVolumeUpdateTimeoutRef));
+        gSkipVolumeUpdateTimeoutRef = 0;
+    }
+}
+
+static inline void btrMgr_SetVolumeHoldOffTimer(stBTRCoreMediaStatusCBInfo*  mediaStatusCB)
+{
+	GSource* source = g_timeout_source_new(BTRMGR_DEFAULT_SET_VOLUME_INTERVAL * 1000);
+        g_source_set_priority(source, G_PRIORITY_DEFAULT);
+        g_source_set_callback(source, (GSourceFunc)btrMgr_SetVolumeHoldOffTimerCb, (gpointer)mediaStatusCB, NULL);
+
+        gDefaultSetVolumeTimeoutRef = g_source_attach(source, gmainContext);
+        g_source_unref(source);
+
+        BTRMGRLOG_INFO (" gDefaultSetVolumeTimeoutRef set to  +%u  seconds || TimeOutReference : %u\n", BTRMGR_DEFAULT_SET_VOLUME_INTERVAL, gDefaultSetVolumeTimeoutRef);
+}
+static inline void btrMgr_ClearVolumeHoldOffTimer(void)
+{
+   if (gDefaultSetVolumeTimeoutRef) {
+       BTRMGRLOG_DEBUG ("Cancelling previous volume set hold off TimeOut Session : %u\n", gDefaultSetVolumeTimeoutRef);
+       g_source_destroy(g_main_context_find_source_by_id(gmainContext, gDefaultSetVolumeTimeoutRef));
+       gDefaultSetVolumeTimeoutRef = 0;
+   }
+}
+static inline void btrMgr_SetConInProgressStatusHoldOffTimer(void)
+{
+    GSource* source = g_timeout_source_new(BTRMGR_DEFAULT_CONNECTION_IN_PROGRESS_INTERVAL * 1000);
+    g_source_set_priority(source, G_PRIORITY_DEFAULT);
+    g_source_set_callback(source, (GSourceFunc)btrMgr_ClearConnectionInProgressflagCb, NULL, NULL);
+
+    gDefaultConInProgressTimeoutRef = g_source_attach(source, gmainContext);
+    g_source_unref(source);
+
+    BTRMGRLOG_INFO (" gDefaultConInProgressTimeoutRef set to  +%u  seconds || TimeOutReference : %u\n", BTRMGR_DEFAULT_CONNECTION_IN_PROGRESS_INTERVAL, gDefaultConInProgressTimeoutRef);
+
+}
+static inline void btrMgr_ClearConInProgressStatusHoldOffTimer(void)
+{
+    if (gDefaultConInProgressTimeoutRef) {
+        BTRMGRLOG_DEBUG ("Cancelling connection In Progress TimeOut Session : %u\n", gDefaultConInProgressTimeoutRef);
+        g_source_destroy(g_main_context_find_source_by_id(gmainContext, gDefaultConInProgressTimeoutRef));
+        gDefaultConInProgressTimeoutRef = 0;
+    }
+}
+#endif
 static inline void btrMgr_PostDeviceOORHoldOffTimer(stBTRCoreDevStatusCBInfo*   p_StatusCB)
 {
     GSource* source = g_timeout_source_new(BTRMGR_POST_OUT_OF_RANGE_HOLD_OFF_TIME * 1000);
@@ -2456,7 +2545,13 @@ btrMgr_ConnectToDevice (
             }
 
             lenBtrMgrRet = eBTRMgrSuccess;
-
+#ifdef RDKTV_PERSIST_VOLUME_SKY
+            unsigned char lui8Volume = BTRMGR_SO_MAX_VOLUME - 1;
+            if (btrMgr_GetLastVolume(aui8AdapterIdx, &lui8Volume, ahBTRMgrDevHdl, BTRMGR_A2DP_SINK_PROFILE_ID) == eBTRMgrSuccess) {
+                BTRMGRLOG_INFO("Device connection is in progress ..\n");
+                ghBTRMgrDevHdlVolSetupInProgress = ahBTRMgrDevHdl;
+            }
+#endif
         }
 
         if (lenBtrMgrRet != eBTRMgrFailure) {
@@ -2551,6 +2646,15 @@ btrMgr_ConnectToDevice (
     return lenBtrMgrRet;
 }
 
+#ifdef RDKTV_PERSIST_VOLUME_SKY
+static gboolean btrMgr_ClearConnectionInProgressflagCb(gpointer user_data)
+{
+    BTRMGRLOG_DEBUG("Cleared the connection InProgress flag \n");
+    ghBTRMgrDevHdlVolSetupInProgress = 0;
+    btrMgr_ClearConInProgressStatusHoldOffTimer();
+    return G_SOURCE_REMOVE;
+}
+#endif
 #ifndef LE_MODE
 static eBTRMgrRet
 btrMgr_StartAudioStreamingOut (
@@ -2782,6 +2886,9 @@ btrMgr_StartAudioStreamingOut (
                 else {
                     BTRMGRLOG_DEBUG ("Success Disconnect from this device - Confirmed - %llu\n", listOfPDevices.devices[i].tDeviceId);
                     if ((lenBTRCoreDevTy == enBTRCoreSpeakers) || (lenBTRCoreDevTy == enBTRCoreHeadSet)) {
+#ifdef RDKTV_PERSIST_VOLUME_SKY
+                        ghBTRMgrDevHdlVolSetupInProgress = 0;
+#endif
                         btrMgr_SetLastConnectionStatus(aui8AdapterIdx, 0, listOfPDevices.devices[i].tDeviceId, BTRMGR_A2DP_SINK_PROFILE_ID);
                     }
                 }
@@ -2829,6 +2936,12 @@ btrMgr_StartAudioStreamingOut (
             //TODO: Some error specific event to XRE
         }
     }
+#ifdef RDKTV_PERSIST_VOLUME_SKY
+    if (ghBTRMgrDevHdlVolSetupInProgress != 0) {
+        BTRMGRLOG_INFO("Initiating a timer on different context to clear the connection in progress flag \n");
+        btrMgr_SetConInProgressStatusHoldOffTimer();
+    }
+#endif
     ghBTRMgrDevHdlStreamStartUp = 0;
     return lenBtrMgrRet;
 }
@@ -7887,7 +8000,85 @@ static gboolean btrMgr_CheckDisconnectionStatus (gpointer user_data)
     btrMgr_ClearDisconnectStatusHoldOffTimer();
     return G_SOURCE_REMOVE;
 }
+#ifdef RDKTV_PERSIST_VOLUME_SKY
+/* Cleared the flag to update the MediaStatusInfo to UI*/
+static gboolean ResetVolumeUpdateFlagCb(gpointer data)
+{
+    BTRMGRLOG_INFO("Resetting the volume update flag \n");
+    ghBTRMgrDevHdlVolSetupInProgress = 0;
+    gSkipVolumeUpdate = FALSE;
+    btrMgr_ClearSkipVolumeUpdateTimer();
+    return G_SOURCE_REMOVE;
+}
 
+static gboolean btrMgr_SetVolumeHoldOffTimerCb(gpointer user_data)
+{
+    stBTRCoreMediaStatusCBInfo*  mediaStatusCB = (stBTRCoreMediaStatusCBInfo*)user_data;
+    unsigned char   BtrMgrPersistVolume = BTRMGR_SO_MAX_VOLUME - 1;
+    int BtrMgrActualVolume = 0;
+    enBTRCoreDeviceType     lenBTRCoreDevTy = enBTRCoreUnknown;
+    enBTRCoreDeviceClass    lenBTRCoreDevCl = enBTRCore_DC_Unknown;
+    enBTRCoreRet            lenBtrCoreRet   = enBTRCoreSuccess;
+
+    if (mediaStatusCB == NULL) {
+        BTRMGRLOG_ERROR("Media status user data is empty, can't proceed\n");
+        ghBTRMgrDevHdlVolSetupInProgress = 0;
+        btrMgr_ClearVolumeHoldOffTimer();
+        return G_SOURCE_REMOVE;
+    }
+    stBTRCoreMediaStatusUpdate* mediaStatus = &mediaStatusCB->m_mediaStatusUpdate;
+    lenBtrCoreRet = BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, mediaStatusCB->deviceId, &lenBTRCoreDevTy, &lenBTRCoreDevCl);
+    BTRMGRLOG_DEBUG ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBTRCoreDevTy, lenBTRCoreDevCl);
+    if (lenBtrCoreRet != enBTRCoreSuccess) {
+        BTRMGRLOG_INFO("Getting the device info failed \n");
+    }
+    if (btrMgr_GetLastVolume(0, &BtrMgrPersistVolume,mediaStatusCB->deviceId,BTRMGR_A2DP_SINK_PROFILE_ID) == eBTRMgrSuccess) {
+        BTRMGRLOG_INFO("Read the volume from persistent data - %u \n",BtrMgrPersistVolume);
+    } else {
+        BTRMGRLOG_ERROR("Reading the persistent volume failed ...\n");
+        ghBTRMgrDevHdlVolSetupInProgress = 0;
+        btrMgr_ClearVolumeHoldOffTimer();
+        return G_SOURCE_REMOVE;
+    }
+
+    enBTRCoreMediaCtrl  lenBTRCoreMediaCtrl = enBTRCoreMediaCtrlUnknown;
+    stBTRCoreMediaCtData        lstBTRCoreMediaCData;
+    if (mediaStatus->m_mediaPlayerVolume > BtrMgrPersistVolume) {
+        lenBTRCoreMediaCtrl = enBTRCoreMediaCtrlVolumeDown;
+        for (BtrMgrActualVolume = mediaStatus->m_mediaPlayerVolume - 10; (BtrMgrActualVolume > BtrMgrPersistVolume) && (BtrMgrActualVolume >= 0) ; BtrMgrActualVolume -= 10) {
+            lstBTRCoreMediaCData.m_mediaAbsoluteVolume = BtrMgrActualVolume;
+            if (enBTRCoreSuccess == BTRCore_MediaControl(ghBTRCoreHdl, mediaStatusCB->deviceId, lenBTRCoreDevTy, lenBTRCoreMediaCtrl, &lstBTRCoreMediaCData)) {
+                BTRMGRLOG_DEBUG("Media control Volume DOWN command succes for devid - %lld AV - %d PV - %d\n",mediaStatusCB->deviceId,BtrMgrActualVolume,BtrMgrPersistVolume);
+            }
+        }
+        if (BtrMgrPersistVolume == 0 && BtrMgrActualVolume < 0) {
+            lstBTRCoreMediaCData.m_mediaAbsoluteVolume = BtrMgrPersistVolume;
+            if (enBTRCoreSuccess == BTRCore_MediaControl(ghBTRCoreHdl, mediaStatusCB->deviceId, lenBTRCoreDevTy, lenBTRCoreMediaCtrl, &lstBTRCoreMediaCData)) {
+                BTRMGRLOG_DEBUG("Media control MIN Volume  command succes ....\n");
+            }
+        }
+    } else if (mediaStatus->m_mediaPlayerVolume < BtrMgrPersistVolume) {
+        lenBTRCoreMediaCtrl = enBTRCoreMediaCtrlVolumeUp;
+        for (BtrMgrActualVolume = mediaStatus->m_mediaPlayerVolume + 10;  (BtrMgrActualVolume < BtrMgrPersistVolume) && (BtrMgrActualVolume <= 255) ; BtrMgrActualVolume += 10) {
+            lstBTRCoreMediaCData.m_mediaAbsoluteVolume = BtrMgrActualVolume;
+            if (enBTRCoreSuccess == BTRCore_MediaControl(ghBTRCoreHdl, mediaStatusCB->deviceId, lenBTRCoreDevTy, lenBTRCoreMediaCtrl, &lstBTRCoreMediaCData)) {
+                BTRMGRLOG_DEBUG("Media control Volume UP command succes for devid - %lld AV - %d PV - %d\n",mediaStatusCB->deviceId,BtrMgrActualVolume,BtrMgrPersistVolume);
+            }
+        }
+        if (BtrMgrPersistVolume == BTRMGR_SO_MAX_VOLUME && BtrMgrActualVolume > BTRMGR_SO_MAX_VOLUME) {
+            lstBTRCoreMediaCData.m_mediaAbsoluteVolume = BtrMgrPersistVolume;
+            if (enBTRCoreSuccess == BTRCore_MediaControl(ghBTRCoreHdl, mediaStatusCB->deviceId, lenBTRCoreDevTy, lenBTRCoreMediaCtrl, &lstBTRCoreMediaCData)) {
+                BTRMGRLOG_DEBUG("Media control MAX Volume command succes ....\n");
+            }
+        }
+    } else {
+        /* Not required */
+    }
+    ghBTRMgrDevHdlVolSetupInProgress = 0;
+    btrMgr_ClearVolumeHoldOffTimer();
+    return G_SOURCE_REMOVE;
+}
+#endif
 static gboolean btrMgr_PostOutOfRangeHoldOffTimerCb(gpointer user_data)
 {
     BTRMGR_EventMessage_t   lstEventMessage;
@@ -8240,6 +8431,13 @@ btrMgr_DeviceStatusCb (
                             btrMgr_PreCheckDiscoveryStatus (0, BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT);
                             doPostCheck = 1;
                         }
+#ifdef RDKTV_PERSIST_VOLUME_SKY
+                        unsigned char   lui8Volume = BTRMGR_SO_MAX_VOLUME - 1;
+                        if (btrMgr_GetLastVolume(0, &lui8Volume, lstEventMessage.m_pairedDevice.m_deviceHandle, BTRMGR_A2DP_SINK_PROFILE_ID) == eBTRMgrSuccess) {
+                            BTRMGRLOG_INFO("Device connection in progress ...\n");
+                            ghBTRMgrDevHdlVolSetupInProgress = lstEventMessage.m_pairedDevice.m_deviceHandle;
+                        }
+#endif
                     }
                     else if ((lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID) ||
                              (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID_GAMEPAD)) {
@@ -9222,41 +9420,79 @@ btrMgr_MediaStatusCb (
                 (lstEventMessage.m_mediaInfo.m_deviceType == BTRMGR_DEVICE_TYPE_CAR_AUDIO)         ||
                 (lstEventMessage.m_mediaInfo.m_deviceType == BTRMGR_DEVICE_TYPE_HIFI_AUDIO_DEVICE)) {
 
-                gboolean        lbMuted = FALSE;
-                unsigned char   lui8Volume = BTRMGR_SO_MAX_VOLUME - 1;
-
                 lenBtrCoreRet = BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, mediaStatusCB->deviceId, &lenBTRCoreDevTy, &lenBTRCoreDevCl);
                 BTRMGRLOG_DEBUG ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBTRCoreDevTy, lenBTRCoreDevCl);
+
+                gboolean        lbMuted = FALSE;
+                unsigned char   lui8Volume = BTRMGR_SO_MAX_VOLUME - 1;
 #ifdef RDKTV_PERSIST_VOLUME_SKY
-                if ((lenBTRCoreDevTy == enBTRCoreSpeakers) || (lenBTRCoreDevTy == enBTRCoreHeadSet)) {
-                    if (btrMgr_GetLastVolume(0, &lui8Volume,mediaStatusCB->deviceId,BTRMGR_A2DP_SINK_PROFILE_ID) == eBTRMgrSuccess) {
-                    }
+                if (btrMgr_GetLastMuteState(0, &lbMuted) == eBTRMgrSuccess) {
+                }
 
-                    if (btrMgr_SetLastVolume(0, mediaStatus->m_mediaPlayerVolume,mediaStatusCB->deviceId,BTRMGR_A2DP_SINK_PROFILE_ID) == eBTRMgrSuccess) {
-                    }
-                } else if ((lenBTRCoreDevTy == enBTRCoreMobileAudioIn) || (lenBTRCoreDevTy == enBTRCorePCAudioIn)) {
-                    if (btrMgr_GetLastVolume(0, &lui8Volume,mediaStatusCB->deviceId,BTRMGR_A2DP_SRC_PROFILE_ID) == eBTRMgrSuccess) {
-                    }
-
-                    if (btrMgr_SetLastVolume(0, mediaStatus->m_mediaPlayerVolume,mediaStatusCB->deviceId,BTRMGR_A2DP_SRC_PROFILE_ID) == eBTRMgrSuccess) {
-                    }
+               /* Skipped the Media Status info to UI here for 4 seconds, since the volume will be applied to BT device based on the persistent memory.
+                */
+               if (gSkipVolumeUpdate != FALSE) {
+                   BTRMGRLOG_INFO("Skipping the update, since the volume changed based on persistent data ...\n");
+                   return enBTRCoreSuccess;
                }
 
-               if (btrMgr_GetLastMuteState(0, &lbMuted) == eBTRMgrSuccess) {
-               }
+               /* For AUDIO OUT devices, updating the media status info based on the persistent memory and initiated a timer to set the volume */
+               if ((ghBTRMgrDevHdlVolSetupInProgress == mediaStatusCB->deviceId) && (lenBTRCoreDevTy == enBTRCoreSpeakers || lenBTRCoreDevTy == enBTRCoreHeadSet) && (btrMgr_GetLastVolume(0, &lui8Volume,mediaStatusCB->deviceId,BTRMGR_A2DP_SINK_PROFILE_ID) == eBTRMgrSuccess) && (lui8Volume != mediaStatus->m_mediaPlayerVolume)) {
+                   BTRMGRLOG_DEBUG("Setting the volume based on the persistent data - %d MP Vol - %d ...\n",lui8Volume,mediaStatus->m_mediaPlayerVolume);
+                   gSkipVolumeUpdate = TRUE;
+                   btrMgr_ResetSkipVolumeUpdateTimer();
+                   btrMgr_SetVolumeHoldOffTimer(mediaStatusCB);
+                   lstEventMessage.m_eventType = BTRMGR_EVENT_DEVICE_MEDIA_STATUS;
+                   lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevVolume = lui8Volume;
+                   lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevMute = (unsigned char)lbMuted;
+                   gui8IsSoDevAvrcpSupported = 1;
+
+                   if (lui8Volume > mediaStatus->m_mediaPlayerVolume)
+                       lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd = BTRMGR_MEDIA_CTRL_VOLUMEUP;
+                   else if (lui8Volume < mediaStatus->m_mediaPlayerVolume)
+                       lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd = BTRMGR_MEDIA_CTRL_VOLUMEDOWN;
+                   else
+                       lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd = BTRMGR_MEDIA_CTRL_UNKNOWN;
+                   break;
+               } else {
+                   if ((lenBTRCoreDevTy == enBTRCoreSpeakers) || (lenBTRCoreDevTy == enBTRCoreHeadSet)) {
+                       if (btrMgr_GetLastVolume(0, &lui8Volume,mediaStatusCB->deviceId,BTRMGR_A2DP_SINK_PROFILE_ID) == eBTRMgrSuccess) {
+                       }
+
+                       if (btrMgr_SetLastVolume(0, mediaStatus->m_mediaPlayerVolume,mediaStatusCB->deviceId,BTRMGR_A2DP_SINK_PROFILE_ID) == eBTRMgrSuccess) {
+                       }
+                   } else if ((lenBTRCoreDevTy == enBTRCoreMobileAudioIn) || (lenBTRCoreDevTy == enBTRCorePCAudioIn)) {
+                       if (btrMgr_GetLastVolume(0, &lui8Volume,mediaStatusCB->deviceId,BTRMGR_A2DP_SRC_PROFILE_ID) == eBTRMgrSuccess) {
+                       }
+
+                       if (btrMgr_SetLastVolume(0, mediaStatus->m_mediaPlayerVolume,mediaStatusCB->deviceId,BTRMGR_A2DP_SRC_PROFILE_ID) == eBTRMgrSuccess) {
+                       }
+                   }
+                   lstEventMessage.m_eventType = BTRMGR_EVENT_DEVICE_MEDIA_STATUS;
+                   lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevVolume = mediaStatus->m_mediaPlayerVolume;
+                   lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevMute = (unsigned char)lbMuted;
+                   gui8IsSoDevAvrcpSupported = 1;      // TODO: Find a better way to do this
+
+                   if (mediaStatus->m_mediaPlayerVolume > lui8Volume)
+                       lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd = BTRMGR_MEDIA_CTRL_VOLUMEUP;
+                   else if (mediaStatus->m_mediaPlayerVolume < lui8Volume)
+                       lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd = BTRMGR_MEDIA_CTRL_VOLUMEDOWN;
+                   else
+                       lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd = BTRMGR_MEDIA_CTRL_UNKNOWN;
+            }
+#else
+               lstEventMessage.m_eventType = BTRMGR_EVENT_DEVICE_MEDIA_STATUS;
+               lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevVolume = mediaStatus->m_mediaPlayerVolume;
+               lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevMute = (unsigned char)lbMuted;
+               gui8IsSoDevAvrcpSupported = 1;      // TODO: Find a better way to do this
+
+               if (mediaStatus->m_mediaPlayerVolume > lui8Volume)
+                   lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd = BTRMGR_MEDIA_CTRL_VOLUMEUP;
+               else if (mediaStatus->m_mediaPlayerVolume < lui8Volume)
+                   lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd = BTRMGR_MEDIA_CTRL_VOLUMEDOWN;
+               else
+                   lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd = BTRMGR_MEDIA_CTRL_UNKNOWN;
 #endif
-                lstEventMessage.m_eventType = BTRMGR_EVENT_DEVICE_MEDIA_STATUS;
-                lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevVolume = mediaStatus->m_mediaPlayerVolume;
-                lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevMute = (unsigned char)lbMuted;
-                gui8IsSoDevAvrcpSupported = 1;      // TODO: Find a better way to do this
-
-                if (mediaStatus->m_mediaPlayerVolume > lui8Volume)
-                    lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd = BTRMGR_MEDIA_CTRL_VOLUMEUP;
-                else if (mediaStatus->m_mediaPlayerVolume < lui8Volume)
-                    lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd = BTRMGR_MEDIA_CTRL_VOLUMEDOWN;
-                else
-                    lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd = BTRMGR_MEDIA_CTRL_UNKNOWN;
-            
             }
             else {
                 lstEventMessage.m_eventType = BTRMGR_EVENT_MEDIA_PLAYER_VOLUME;
