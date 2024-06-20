@@ -31,6 +31,8 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <string.h>
+#include <sys/time.h>
+#include <time.h>
 
 #if defined(USE_ACM)
 #include <unistd.h>
@@ -79,6 +81,8 @@ int b_rdk_logger_enabled = 0;
 #define TV_CUSTOM_DELAY_COMP 1
 #endif
 
+#define BTRMGR_MAX_STR_LEN                  256
+#define BTRMGR_DEBUG_DIRECTORY "/tmp/btrMgr_DebugArtifacts"
 /* Local types */
 #if defined(USE_ACM)
 typedef enum _eBTRMgrACAcmDCOp {
@@ -119,11 +123,11 @@ typedef struct _stBTRMgrACHdl {
 
     fPtr_BTRMgr_AC_StatusCb     fpcBBtrMgrAcStatus;
     void*                       vpBtrMgrAcStatusUserData;
+    unsigned char               ui8DebugMode;
 } stBTRMgrACHdl;
 
-
 /* Static Function Prototypes */
-
+static eBTRMgrRet btrMgr_AC_acmPrintAudioToFile(FILE * fp, gint32 bufLength, void * buffer);
 /* Local Op Threads */
 #if defined(USE_ACM)
 static gpointer btrMgr_AC_acmDataCapture_InTask (gpointer user_data);
@@ -137,6 +141,29 @@ static rmf_Error btrMgr_AC_rmfStatusChangeCb (void* pContext);
 
 
 /* Static Function Definition */
+static eBTRMgrRet btrMgr_AC_acmPrintAudioToFile(FILE * fp, gint32 bufLength, void * buffer)
+{
+    if (!fp)
+    {
+        return eBTRMgrFailInArg;
+    }
+    char * buf = buffer;
+    struct timeval timeinfo;
+    unsigned short i;
+    gettimeofday(&timeinfo, NULL);
+    fprintf(fp, "%lld.%06ld: ", (long long) timeinfo.tv_sec, timeinfo.tv_usec);
+    if (bufLength == 0 || buffer == NULL)
+    {
+        fprintf(fp, "No data ready\n");
+        return eBTRMgrSuccess;
+    }
+    for  (i = 0; i < bufLength; i++)
+    {
+        fprintf(fp, "%hhd, ", buf[i]);
+    }
+    fprintf(fp, "\n");
+    return eBTRMgrSuccess;
+}
 
 /* Local Op Threads */
 #if defined(USE_ACM)
@@ -151,13 +178,34 @@ btrMgr_AC_acmDataCapture_InTask (
     eBTRMgrACAcmDCOp    leBtrMgrAcmDCCurOp  = eBTRMgrACAcmDCUnknown;
     gpointer            lpeBtrMgrAcmDCOp = NULL;
     void*               lpInDataBuf = NULL;
-
+    FILE *              pstDebugInfoFp = NULL;
+    struct tm *         stTime;
+    time_t              currTime;
+    char *              pcDebugFilePath = NULL;
 
     if (pstBtrMgrAcHdl == NULL) {
         BTRMGRLOG_ERROR("Fail - eBTRMgrFailInArg\n");
         return NULL;
     }
-
+    if (pstBtrMgrAcHdl->ui8DebugMode) {
+        time(&currTime);
+        stTime = gmtime(&currTime);
+        pcDebugFilePath = malloc(sizeof(char) * (BTRMGR_MAX_STR_LEN/4));
+        if (pcDebugFilePath)
+        {
+            snprintf(pcDebugFilePath, BTRMGR_MAX_STR_LEN/4 - 1, "%s/audio-capture-%02d:%02d:%02d.txt", BTRMGR_DEBUG_DIRECTORY, stTime->tm_hour, stTime->tm_min, stTime->tm_sec);
+            pstDebugInfoFp = fopen(pcDebugFilePath, "w");
+            free(pcDebugFilePath);
+        }
+        else
+        {
+            pstDebugInfoFp = fopen("/opt/logs/btmgr_ACM_incoming_data.txt", "w");
+        }
+        if (!pstDebugInfoFp)
+        {
+            BTRMGRLOG_INFO("Debug mode is set but could not create file\n");
+        }
+    }
     BTRMGRLOG_DEBUG ("Enter\n");
 
     do {
@@ -317,11 +365,18 @@ btrMgr_AC_acmDataCapture_InTask (
 
 
                 if (pstBtrMgrAcHdl->fpcBBtrMgrAcDataReady && (li32InDataBufBytesRead > 0)) {
+                    if (pstDebugInfoFp) {
+                        btrMgr_AC_acmPrintAudioToFile(pstDebugInfoFp, li32InDataBufBytesRead, (void *) lpInDataBuf);
+                    }
                     if (pstBtrMgrAcHdl->fpcBBtrMgrAcDataReady(lpInDataBuf,
                                                               li32InDataBufBytesRead,
                                                               pstBtrMgrAcHdl->vpBtrMgrAcDataReadyUserData) != eBTRMgrSuccess) {
                         BTRMGRLOG_ERROR("AC Data Ready Callback Failed\n");
                     }
+                }
+                else
+                {
+                    btrMgr_AC_acmPrintAudioToFile(pstDebugInfoFp, 0, NULL);
                 }
             }
             /* eBTRMgrACAcmDCStop - STOP */
@@ -349,6 +404,10 @@ btrMgr_AC_acmDataCapture_InTask (
     if(lpInDataBuf != NULL) {
         free(lpInDataBuf);  //CID:23332 - Resource leak
     }
+    if (pstDebugInfoFp)
+    {
+        fclose(pstDebugInfoFp);
+    }
     BTRMGRLOG_DEBUG ("Exit\n");
 
     return NULL;
@@ -360,7 +419,8 @@ btrMgr_AC_acmDataCapture_InTask (
 eBTRMgrRet
 BTRMgr_AC_Init (
     tBTRMgrAcHdl*   phBTRMgrAcHdl,
-    tBTRMgrAcType   api8BTRMgrAcType
+    tBTRMgrAcType   api8BTRMgrAcType,
+    unsigned char   ui8DebugMode
 ) {
     eBTRMgrRet      leBtrMgrAcRet  = eBTRMgrSuccess;
     stBTRMgrACHdl*  pstBtrMgrAcHdl = NULL;
@@ -369,7 +429,7 @@ BTRMgr_AC_Init (
     rmf_Error               leBtrMgrRmfAcRet = RMF_SUCCESS;
     RMF_AudioCaptureType    lrmfAcType;
 #endif
-
+    
 #if defined(USE_ACM)
     iarmbus_acm_arg_t   lstBtrMgrIarmAcmArgs;
     IARM_Result_t       leBtrMgIarmAcmRet = IARM_RESULT_SUCCESS;
@@ -381,6 +441,7 @@ BTRMgr_AC_Init (
         return eBTRMgrInitFailure;
     }
 
+    pstBtrMgrAcHdl->ui8DebugMode = ui8DebugMode;
 #if defined(USE_AC_RMF)
     if ((api8BTRMgrAcType != NULL) &&
         (!strncmp(api8BTRMgrAcType, BTRMGR_AC_TYPE_AUXILIARY, strlen(BTRMGR_AC_TYPE_AUXILIARY)))) {
@@ -406,7 +467,7 @@ BTRMgr_AC_Init (
             IARM_Bus_Init(lpcProcessName);
             IARM_Bus_Connect();
         }
-
+        
 
         pstBtrMgrAcHdl->hBtrMgrIarmAcmHdl = -1;
         MEMSET_S(&pstBtrMgrAcHdl->stBtrMgrAcmDefSettings, sizeof(audio_properties_ifce_t), 0, sizeof(audio_properties_ifce_t));

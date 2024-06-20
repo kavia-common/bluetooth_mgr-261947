@@ -108,6 +108,7 @@ extern "C"
 #define BTRMGR_LEONBRDG_UUID_WIFI_CONFIG        "B87A896B-4052-4CAB-A7E7-A71594D9C353"
 #define BTRMGR_LEONBRDG_UUID_SSID_LIST          "AAF92F88-7F35-48F1-9C3E-1FE5C3978B7A"
 
+#define BTRMGR_DEBUG_DIRECTORY "/tmp/btrMgr_DebugArtifacts"
 
 typedef unsigned long long int BTRMgrDeviceHandle;
 typedef unsigned long long int BTRMgrMediaElementHandle;
@@ -1230,6 +1231,16 @@ BTRMGR_Result_t BTRMGR_SetAudioInServiceState (unsigned char aui8AdapterIdx, uns
  * @retval BTRMGR_RESULT_SUCCESS on success.
  */
 BTRMGR_Result_t BTRMGR_SetHidGamePadServiceState (unsigned char aui8AdapterIdx, unsigned char aui8State);
+
+/**
+ * @brief  This API Enable/Disables Debug Mode for the btrMgrBus process.
+ *
+ * @param[in]  aui8State            0/1- Enable or Disable Debug Mode.
+ *
+ * @return Returns the status of the operation.
+ * @retval BTRMGR_RESULT_SUCCESS on success.
+ */
+BTRMGR_Result_t BTRMGR_SetBtmgrDebugModeState (unsigned char aui8State);
 
 /**
  * @brief  This API Enable/Disables Broadcast feature.

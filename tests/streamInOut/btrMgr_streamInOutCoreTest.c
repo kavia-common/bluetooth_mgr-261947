@@ -1842,7 +1842,7 @@ streamOutLiveTestMainAlternateStart (
         goto err_open;
     }
 
-    if (eBTRMgrSuccess != BTRMgr_AC_Init(&(pstAppData->hBTRMgrAcHdl), NULL)) {
+    if (eBTRMgrSuccess != BTRMgr_AC_Init(&(pstAppData->hBTRMgrAcHdl), NULL, 0)) {
         fprintf(stderr, "BTRMgr_AC_Init - FAILED\n");
         goto err_open;
     }

@@ -80,6 +80,7 @@
 #define BTRMGR_IARM_METHOD_PERFORM_LE_OP                             "PerformLeOperation"
 #define BTRMGR_IARM_METHOD_SET_AUDIO_IN_SERVICE_STATE                "SetAudioInServiceState"
 #define BTRMGR_IARM_METHOD_SET_HID_GAMEPAD_SERVICE_STATE             "SetGamePadServiceState"
+#define BTRMGR_IARM_METHOD_SET_BTMGR_DEBUG_MODE_STATE                "SetBtmgrDebugModeState"
 #define BTRMGR_IARM_METHOD_RESET_ADAPTER                             "ResetAdapter"
 #define BTRMGR_IARM_METHOD_DEINIT                                    "DeInit"
 #define BTRMGR_IARM_METHOD_SET_LIMIT_BEACON_DETECTION                "SetLimitBeaconDetection"

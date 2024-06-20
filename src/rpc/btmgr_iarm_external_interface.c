@@ -1980,6 +1980,21 @@ BTRMGR_SetHidGamePadServiceState (
 }
 
 BTRMGR_Result_t
+BTRMGR_SetBtmgrDebugModeState (
+    unsigned char                aui8ServiceState
+) {
+    if (IARM_RESULT_SUCCESS == IARM_Bus_Call_with_IPCTimeout(IARM_BUS_BTRMGR_NAME, BTRMGR_IARM_METHOD_SET_BTMGR_DEBUG_MODE_STATE, (void*)&aui8ServiceState, sizeof(unsigned char), BTRMGR_IARM_METHOD_CALL_TIMEOUT_DEFAULT_MS)) {
+        BTRMGRLOG_INFO ("Success\n");
+        return BTRMGR_RESULT_SUCCESS;
+    }
+    else {
+        BTRMGRLOG_ERROR ("Failed\n");
+        return BTRMGR_RESULT_GENERIC_FAILURE;
+    }
+
+}
+
+BTRMGR_Result_t
 BTRMGR_SysDiagInfo(
     unsigned char aui8AdapterIdx,
     char *apDiagElement,

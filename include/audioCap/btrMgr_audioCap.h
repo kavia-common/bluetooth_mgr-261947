@@ -59,7 +59,7 @@ typedef eBTRMgrRet (*fPtr_BTRMgr_AC_StatusCb) (stBTRMgrMediaStatus* apstBtrMgrSo
  * @return Returns the status of the operation.
  * @retval eBTRMgrSuccess on success, appropriate error code otherwise.
  */
-eBTRMgrRet BTRMgr_AC_Init (tBTRMgrAcHdl* phBTRMgrAcHdl, tBTRMgrAcType api8BTRMgrAcType);
+eBTRMgrRet BTRMgr_AC_Init (tBTRMgrAcHdl* phBTRMgrAcHdl, tBTRMgrAcType api8BTRMgrAcType, unsigned char ui8DebugMode);
 
 /**
  * @brief This API deinitializes the bluetooth manager audio capture interface.

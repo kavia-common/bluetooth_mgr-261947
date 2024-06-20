@@ -140,6 +140,8 @@ static void printOptions (void)
     printf ("<<Additional options to mimic UI behaviour>>\n");
     printf ("60. Set Test Tool to Automatically Accept All Incoming Audio Connections and Start Streaming Out\n");
     printf ("61. Set Test Tool to Wait For User Input To Accept Incoming Audio Connections and Start Streaming Out\n");
+    printf ("62. Set Bluetooth Manager debug mode RFC\n");
+    printf ("63. Set Bluetooth Manager state to debug mode without setting RFC\n");
     printf ("\n\n");
     printf ("Please enter the option that you want to test\t");
 
@@ -1916,10 +1918,66 @@ int main(int argc, char *argv[])
                 printf("Setting to always accept incoming connections and start streaming out");
                 gIncomingConnectionMode = eAutomaticallyHandleStreaming;
                 break;
+#ifndef LE_MODE
             case 61:
                 printf("Setting to always ask user about incoming connections and not automatically start streaming out");
                 gIncomingConnectionMode = eWaitForUserInput;
                 break;
+            case 62:
+                {
+                    int choice = 0;
+
+                    printf ("\n\nATTENTION! This will create extra debugging artifacts in /tmp/btmgr_debug, these analyses will persist until a reboot but will then be removed.\n\n");
+                    printf ("Press 1 to Enable and 0 to Disable Bluetooth Manager debug mode.\n");
+                    if (scanf("%d", &choice)) {
+                    }
+                    getchar();
+
+#ifndef BUILD_FOR_PI
+                    WDMP_STATUS status = WDMP_FAILURE;              
+                    status = setRFCParameter("btrMgrTest", "Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.BTR.DebugMode.Enable",
+                                                           (choice)? "true" : "false", WDMP_BOOLEAN);
+
+                    if (status != WDMP_SUCCESS) {
+                        printf("\nsetRFCParameter Failed : %s\n", getRFCErrorString(status));
+                    }
+                    else 
+#endif
+                    {
+                        if (choice) {
+                            printf("\nSuccessfully Enabled Debug Mode.\n");
+                        }
+                        else {
+                            printf("\nSuccessfully Disabled Debug Mode.\n");
+                        }
+                    }
+                }
+                break;
+            case 63:
+                {
+                    int choice = 0;
+
+                    printf ("\n\nATTENTION! This will create extra debugging artifacts in /tmp/btmgr_debug, these analyses will persist until a reboot but will then be removed.\n\n");
+                    printf ("Press 1 to Enable and 0 to Disable Bluetooth Manager debug mode.\n");
+                    if (scanf("%d", &choice)) {
+                    }
+
+                    rc = BTRMGR_SetBtmgrDebugModeState (choice);
+
+                    if (BTRMGR_RESULT_SUCCESS == rc) {
+                        if (choice) {
+                            printf("\nSuccessfully Enabled Debug Mode.\n");
+                        }
+                        else {
+                            printf("\nSuccessfully Disabled Debug Mode.\n");
+                        }
+                    }
+                    else {
+                        printf("\nCall Failed : %d\n", rc);
+                    }
+                }
+                break;
+#endif //LE_MODE
             case 59:
                 loop = 0;
                 break;

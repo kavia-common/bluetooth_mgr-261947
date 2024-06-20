@@ -53,7 +53,7 @@ endif
 
 if !USE_RPC_IARM
 if !USE_RPC_RBUS
-AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include -I${top_srcdir}/include/safec ${RPC_FLAGS} $(SAFEC_CFLAGS) -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/wdmp-c -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}
+AM_CPPFLAGS =  -I${top_srcdir}/include -I${top_srcdir}/include/safec ${RPC_FLAGS} $(SAFEC_CFLAGS) -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/wdmp-c -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}
 
 if LE_ONLY
 AM_CPPFLAGS += -I$(top_srcdir)/soc/include
@@ -70,6 +70,11 @@ endif
 endif
 
 bin_PROGRAMS = btrMgrTest
+
+bin_PROGRAMS += btrMgrHidEvtMonitor
+btrMgrHidEvtMonitor_SOURCES = btrMgr_inputMonitor.c
+btrMgrHidEvtMonitor_LDFLAGS = -lglib-2.0 -lgio-2.0 -lgobject-2.0
+btrMgrHidEvtMonitor_CFLAGS = $(GLIB_CFLAGS) $(SAFEC_CFLAGS)
 
 #bin_PROGRAMS += btrMgrHTMLControl
 #btrMgrHTMLControl_SOURCES = btrMgr_testFcgi.c

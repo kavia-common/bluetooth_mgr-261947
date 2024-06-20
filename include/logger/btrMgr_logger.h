@@ -72,6 +72,10 @@ extern int b_rdk_logger_enabled;
 #define BTRMGRLOG_DEBUG(format, ...)       LOG_DEBUG(PREFIX(format), __LINE__, __FUNCTION__, ##__VA_ARGS__)
 #define BTRMGRLOG_TRACE(format, ...)       LOG_TRACE(PREFIX(format), __LINE__, __FUNCTION__, ##__VA_ARGS__)
 
-
+#define LOG_LEVEL_ERROR "ERROR"
+#define LOG_LEVEL_WARN "WARN"
+#define LOG_LEVEL_INFO "INFO"
+#define LOG_LEVEL_DEBUG "DEBUG"
+#define LOG_LEVEL_TRACE "TRACE1"
 
 #endif /* __BTR_MGR_PRIV_H__ */

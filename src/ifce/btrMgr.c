@@ -27,13 +27,16 @@
 #include <string.h>
 #include <glib.h>
 #include <ctype.h>
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <time.h>
 #include "btrCore.h"
-
 #include "btmgr.h"
 #include "btrMgr_logger.h"
 
 #ifndef BUILD_FOR_PI
 #include "rfcapi.h"
+#include "libIBus.h"
 #endif
 
 #include "safec_lib.h"
@@ -86,6 +89,9 @@
 #define BTMGR_FLUSH_TIMEOUT_INTERVAL_MS 100
 #define BTMGR_FLUSH_TIMEOUT_LARGE_MTU_INTERVAL_MS 255
 #define BTMGR_LARGE_MTU_THRESHOLD 800
+#define BTMGR_PROCESS_NAME        "btMgrBus"
+#define RDK_LOGGER_BTMGR_NAME "LOG.RDK.BTRMGR"
+#define RDK_LOGGER_BTCORE_NAME "LOG.RDK.BTRCORE"
 
 #ifdef RDKTV_PERSIST_VOLUME_SKY
 #define BTRMGR_DEFAULT_SET_VOLUME_INTERVAL             2
@@ -197,6 +203,9 @@ static BTRMGR_DeviceOperationType_t     gBgDiscoveryType            = BTRMGR_DEV
 static BTRMGR_Events_t                  gMediaPlaybackStPrev        = BTRMGR_EVENT_MAX;
 static enBTRMGRStartupAudio             gIsAudOutStartupInProgress  = BTRMGR_STARTUP_AUD_UNKNOWN;
 static char                             gLeReadOpResponse[BTRMGR_MAX_DEV_OP_DATA_LEN] = "\0";
+static pid_t                            gPidOfRunningPacketCapture  = 0;
+static pid_t                            gPidOfRunningHidMonitor     = 0;
+unsigned char                           gDebugModeEnabled           = 0; //shared with audiocaptureMgr
 #endif
 
 static void*                            gpvMainLoop                 = NULL;
@@ -295,6 +304,7 @@ static void btrMgr_CheckBroadcastAvailability (void);
 #else
 static void btrMgr_CheckAudioInServiceAvailability (void);
 static void btrMgr_CheckHidGamePadServiceAvailability (void);
+static void btrMgr_CheckDebugModeAvailability(void);
 #endif
 
 static const char* btrMgr_GetDiscoveryDeviceTypeAsString (BTRMGR_DeviceOperationType_t adevOpType);
@@ -386,6 +396,13 @@ static eBTRMgrRet btrMgr_SwitchCastingAudio_AC (BTRMGR_StreamOut_Type_t aenCurre
 static eBTRMgrRet btrMgr_StartReceivingAudio (int inFileFd, int inMTUSize, unsigned int inDevDelay, eBTRCoreDevMediaType aenBtrCoreDevInMType, void* apstBtrCoreDevInMCodecInfo);
 static eBTRMgrRet btrMgr_StopReceivingAudio (void);
 static eBTRMgrRet btrMgr_UpdateDynamicDelay(unsigned short newDelay);
+static eBTRMgrRet btrMgr_StartPacketCapture(const char * pcFolderPath);
+static eBTRMgrRet btrMgr_StopPacketCapture();
+static eBTRMgrRet btrMgr_StartHidEventMonitor();
+static eBTRMgrRet btrMgr_StopHidEventMonitor();
+#ifndef BUILD_FOR_PI
+static eBTRMgrRet btrMgr_SetProcessLogLevel(char * pcProcessName, char * pcComponent, char * pcLogLevel);
+#endif
 #endif
 static eBTRMgrRet btrMgr_ConnectToDevice (unsigned char aui8AdapterIdx, BTRMgrDeviceHandle ahBTRMgrDevHdl, BTRMGR_DeviceOperationType_t connectAs, unsigned int aui32ConnectRetryIdx, unsigned int aui32ConfirmIdx);
 #ifndef LE_MODE
@@ -670,6 +687,40 @@ btrMgr_CheckHidGamePadServiceAvailability (
         }
         else {
             BTRMGRLOG_INFO ("BTR HidGamePad Serivce will not be available.\n");
+        }
+    }
+    else {
+        BTRMGRLOG_ERROR ("getRFCParameter Failed : %s\n", getRFCErrorString(status));
+    }
+#endif
+}
+
+static void
+btrMgr_CheckDebugModeAvailability (
+    void
+) {
+#ifdef BUILD_FOR_PI
+   //Since RFC is not enabled for PI devices, disabling by default - can be enabled through test tool
+    gDebugModeEnabled = 0;
+    BTRMGRLOG_INFO ("Disabling BTR Debug mode for raspberry pi devices.\n");
+#else
+    RFC_ParamData_t param = {0};
+    /* We shall make this api generic and macro defined tr181 params as we start to enable diff services based on RFC */
+    WDMP_STATUS status = getRFCParameter("BTRMGR", "Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.BTR.DebugMode.Enable", &param);
+
+    if (status == WDMP_SUCCESS || status == WDMP_ERR_DEFAULT_VALUE) {
+        if(status == WDMP_ERR_DEFAULT_VALUE){
+            BTRMGRLOG_INFO ("getRFCParameter : Default value\n");
+        }
+        BTRMGRLOG_DEBUG ("name = %s, type = %d, value = %s\n", param.name, param.type, param.value);
+
+        if (!strncmp(param.value, "true", strlen("true"))) {
+            gDebugModeEnabled = 1;
+            BTRMGRLOG_INFO ("BTR Debug Mode will turned on.\n");
+            BTRMGR_SetBtmgrDebugModeState(gDebugModeEnabled);
+        }
+        else {
+            BTRMGRLOG_INFO ("BTR Debug Mode will not be available.\n");
         }
     }
     else {
@@ -1981,7 +2032,7 @@ btrMgr_StartCastingAudio (
         gstBTRMgrStreamingInfo.tBTRMgrSoType = BTRMGR_STREAM_PRIMARY;
     }
 
-    if ((lenBtrMgrRet = BTRMgr_AC_Init(&gstBTRMgrStreamingInfo.hBTRMgrAcHdl, lpi8BTRMgrAcType)) != eBTRMgrSuccess) {
+    if ((lenBtrMgrRet = BTRMgr_AC_Init(&gstBTRMgrStreamingInfo.hBTRMgrAcHdl, lpi8BTRMgrAcType, gDebugModeEnabled)) != eBTRMgrSuccess) {
         BTRMGRLOG_ERROR ("BTRMgr_AC_Init FAILED\n");
         return eBTRMgrInitFailure;
     }
@@ -2215,7 +2266,7 @@ btrMgr_SwitchCastingAudio_AC (
     }
 
 
-    if ((lenBtrMgrRet = BTRMgr_AC_Init(&gstBTRMgrStreamingInfo.hBTRMgrAcHdl, lpi8BTRMgrAcType)) != eBTRMgrSuccess) {
+    if ((lenBtrMgrRet = BTRMgr_AC_Init(&gstBTRMgrStreamingInfo.hBTRMgrAcHdl, lpi8BTRMgrAcType, gDebugModeEnabled)) != eBTRMgrSuccess) {
         BTRMGRLOG_ERROR ("BTRMgr_AC_Init FAILED\n");
         return eBTRMgrInitFailure;
     }
@@ -2477,6 +2528,111 @@ static eBTRMgrRet btrMgr_UpdateDynamicDelay(unsigned short newDelay)
     return eBTRMgrSuccess;
 }
 
+static eBTRMgrRet btrMgr_StartPacketCapture(const char * pcFolderPath)
+{
+    char pcFilepath[BTRMGR_MAX_STR_LEN/4] = {'\0'};
+    time_t currTime;
+    struct tm * stTime;
+    time(&currTime);
+    stTime = gmtime(&currTime);
+    pid_t pidOfChildProcess;
+    char lpcBtVersion[BTRCORE_STR_LEN] = {'\0'};
+    if (gPidOfRunningPacketCapture != 0)
+    {
+        BTRMGRLOG_ERROR("Already running packet capture, no need to start another\n");
+        return eBTRMgrSuccess;
+    }
+    
+    snprintf(pcFilepath, BTRMGR_MAX_STR_LEN/4 - 1, "%s/packet_capture-%02d:%02d:%02d.pcap", pcFolderPath, stTime->tm_hour, stTime->tm_min, stTime->tm_sec);
+    
+
+    //fork process to maintain the PID of the capture process
+    pidOfChildProcess = fork();
+    //exec hcidump or btmon script depending on version
+    if (pidOfChildProcess == 0)
+    {
+        BTRMGRLOG_INFO("starting capture at %s\n", pcFilepath);
+        if (enBTRCoreSuccess == BTRCore_GetVersionInfo(ghBTRCoreHdl, (char *) lpcBtVersion)) 
+        {
+            if (!strncmp(lpcBtVersion, "Bluez-5.48", strlen("Bluez-5.48"))) 
+            {
+                execl("/usr/bin/hcidump", "/usr/bin/hcidump","-w", (const char *) pcFilepath, NULL);
+            }
+            else 
+            {
+                execl("/usr/bin/btmon", "/usr/bin/btmon", "-w", (const char *) pcFilepath, NULL);
+            }
+        }
+    }
+    else
+    {
+        BTRMGRLOG_INFO("Created process %d\n", pidOfChildProcess);
+        gPidOfRunningPacketCapture = pidOfChildProcess;
+    }
+    return eBTRMgrSuccess;
+}
+static eBTRMgrRet btrMgr_StopPacketCapture()
+{
+    if (gPidOfRunningPacketCapture != 0)
+    {
+        kill(gPidOfRunningPacketCapture, SIGTERM);
+        gPidOfRunningPacketCapture = 0;
+        BTRMGRLOG_INFO("Stopped capturing pcaps\n");
+        return eBTRMgrSuccess;
+    }
+    BTRMGRLOG_INFO("Pcaps are not being captured\n");
+    return eBTRMgrSuccess;
+}
+
+static eBTRMgrRet btrMgr_StartHidEventMonitor()
+{
+    pid_t pidOfChildProcess;
+    if (gPidOfRunningHidMonitor != 0)
+    {
+        BTRMGRLOG_ERROR("Already running packet capture, no need to start another\n");
+        return eBTRMgrSuccess;
+    }
+    
+    //fork process to maintain the PID of the capture process
+    pidOfChildProcess = fork();
+    //exec hcidump or btmon script depending on version
+    if (pidOfChildProcess == 0)
+    {
+        BTRMGRLOG_INFO("starting hid monitor\n");
+
+        execl("/usr/bin/btrMgrHidEvtMonitor", "/usr/bin/btrMgrHidEvtMonitor", NULL);
+            
+    }
+    else
+    {
+        BTRMGRLOG_INFO("Created process %d\n", pidOfChildProcess);
+        gPidOfRunningHidMonitor = pidOfChildProcess;
+    }
+    return eBTRMgrSuccess;
+}
+static eBTRMgrRet btrMgr_StopHidEventMonitor()
+{
+    if (gPidOfRunningHidMonitor != 0)
+    {
+        kill(gPidOfRunningHidMonitor, SIGTERM);
+        gPidOfRunningHidMonitor = 0;
+        BTRMGRLOG_INFO("Stopped capturing hid monitor\n");
+        return eBTRMgrSuccess;
+    }
+    BTRMGRLOG_INFO("hid events are not being captured\n");
+    return eBTRMgrSuccess;
+}
+#ifndef BUILD_FOR_PI
+
+static eBTRMgrRet btrMgr_SetProcessLogLevel(char * pcProcessName, char * pcComponent, char * pcLogLevel)
+{
+    char pcCmd[BTRMGR_MAX_STR_LEN/2] = {'\0'};
+    snprintf(pcCmd, BTRMGR_MAX_STR_LEN/2, "rdklogctrl %s %s %s", pcProcessName, pcComponent, pcLogLevel);
+    BTRMGRLOG_INFO("Running: %s\n", pcCmd);
+    system(pcCmd);
+    return eBTRMgrSuccess;
+}
+#endif //BUILD_FOR_PI
 #endif
 
 
@@ -3586,8 +3742,9 @@ BTRMGR_Init (
     if (gListOfAdapters.number_of_adapters > 1) {
         BTRMGRLOG_WARN("Number of Bluetooth Adapters Found : %u !! Lets handle it properly\n", gListOfAdapters.number_of_adapters);
     }
-
-
+#ifndef LE_MODE
+    btrMgr_CheckDebugModeAvailability();
+#endif //LE_MODE
     /* Register for callback to get the status of connected Devices */
     BTRCore_RegisterStatusCb(ghBTRCoreHdl, btrMgr_DeviceStatusCb, NULL);
 
@@ -3693,7 +3850,10 @@ BTRMGR_DeInit (
         btrMgr_ClearDiscoveryHoldOffTimer();
         gDiscHoldOffTimeOutCbData = 0;
     }
-
+#ifndef LE_MODE
+    btrMgr_StopPacketCapture();
+    btrMgr_StopHidEventMonitor();
+#endif //LE_MODE
     if ((ldiscoveryHdl = btrMgr_GetDiscoveryInProgress())) {
         lenBtrMgrRet = btrMgr_StopDeviceDiscovery (0, ldiscoveryHdl);
         BTRMGRLOG_DEBUG ("Exit Discovery Status = %d\n", lenBtrMgrRet);
@@ -7175,6 +7335,42 @@ BTRMGR_SetHidGamePadServiceState (
     }
     else {
         BTRMGRLOG_INFO ("HID GamePad Service is Disabled.\n");
+    }
+    return BTRMGR_RESULT_SUCCESS;
+}
+
+BTRMGR_Result_t
+BTRMGR_SetBtmgrDebugModeState (
+    unsigned char   aui8State
+) {
+    struct stat pstDebugDirInfo = {0};
+    if ((gDebugModeEnabled = aui8State)) {
+        BTRMGRLOG_INFO ("Debug mode is Enabled!\n");
+        if (stat(BTRMGR_DEBUG_DIRECTORY, &pstDebugDirInfo) == -1)
+        {
+            mkdir(BTRMGR_DEBUG_DIRECTORY, 0775); 
+        }
+        
+        //start pcaps and increase logging to trace
+        BTRMGRLOG_INFO ("Starting packet capture\n");
+        btrMgr_StartPacketCapture(BTRMGR_DEBUG_DIRECTORY);
+        btrMgr_StartHidEventMonitor();
+#ifndef BUILD_FOR_PI
+        btrMgr_SetProcessLogLevel(BTMGR_PROCESS_NAME, RDK_LOGGER_BTMGR_NAME, LOG_LEVEL_TRACE);
+        btrMgr_SetProcessLogLevel(BTMGR_PROCESS_NAME, RDK_LOGGER_BTCORE_NAME, LOG_LEVEL_TRACE);
+#endif  //BUILD_FOR_PI
+            }
+    else {
+        BTRMGRLOG_INFO ("Debug mode is Disabled.\n");
+        //stop pcaps and increase log level
+        btrMgr_StopPacketCapture();
+        btrMgr_StopHidEventMonitor();
+#ifndef BUILD_FOR_PI
+        btrMgr_SetProcessLogLevel(BTMGR_PROCESS_NAME, RDK_LOGGER_BTMGR_NAME, LOG_LEVEL_DEBUG);
+        btrMgr_SetProcessLogLevel(BTMGR_PROCESS_NAME, RDK_LOGGER_BTCORE_NAME, LOG_LEVEL_DEBUG);
+#endif  //BUILD_FOR_PI
+
+        
     }
     return BTRMGR_RESULT_SUCCESS;
 }
