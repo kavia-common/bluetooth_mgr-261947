@@ -1024,7 +1024,7 @@ BTRMgr_SO_GstGetVolume (
     volume = (GstElement*)pstBtrMgrSoGst->pVolume;
     g_object_get (volume, "volume", &dvolume,  NULL);
     *ui8Volume = (unsigned char )((dvolume) * 255) ;
-    BTRMGRLOG_DEBUG("Get Volume at StreamOut %d \n", *ui8Volume );
+    BTRMGRLOG_INFO("Get Volume at StreamOut %d \n", *ui8Volume );
 
     return eBTRMgrSOGstSuccess;
 }
@@ -1098,7 +1098,7 @@ BTRMgr_SO_GstGetMute (
     volume = (GstElement*)pstBtrMgrSoGst->pVolume;
     g_object_get (volume, "mute", &mute,  NULL);
     *muted = mute;
-    BTRMGRLOG_DEBUG("Get mute at StreamOut %d \n", *muted);
+    BTRMGRLOG_INFO("Get mute at StreamOut %d \n", *muted);
 
     return eBTRMgrSOGstSuccess;
 }
@@ -1121,7 +1121,7 @@ BTRMgr_SO_GstSendBuffer (
     g_mutex_lock(&pstBtrMgrSoGst->pipelineDataMutex);
     if (!pstBtrMgrSoGst->bPipelineReady)
     {
-        BTRMGRLOG_DEBUG("Pipeline not yet ready, not sending data\n");
+        BTRMGRLOG_INFO("Pipeline not yet ready, not sending data\n");
         g_mutex_unlock(&pstBtrMgrSoGst->pipelineDataMutex);
         return eBTRMgrSOGstSuccess;
     }

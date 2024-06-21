@@ -149,7 +149,7 @@ btrMgr_SysDiag_getDiagInfoFromFile (
     }
     else {
         if (NULL == fgets(aData, BTRMGR_STR_LEN_MAX, fPtr)) {
-            BTRMGRLOG_DEBUG("Could not parse output of <%s>\n", aFileName);
+            BTRMGRLOG_INFO("Could not parse output of <%s>\n", aFileName);
         }
         else {
             if ('\n' == aData[strlen(aData) - 1]) {
@@ -174,11 +174,11 @@ btrMgr_SysDiag_getDiagInfoFromPipe (
     fPipe = popen(aCmd, "r");
     if (NULL == fPipe) {    /* check for errors */
         leBtrMgrAcRet = -1;
-        BTRMGRLOG_DEBUG("Pipe failed to open\n");
+        BTRMGRLOG_INFO("Pipe failed to open\n");
     }
     else {
         if (NULL == fgets(aData, BTRMGR_STR_LEN_MAX, fPipe)) {
-            BTRMGRLOG_DEBUG("Could not parse output of <%s>\n", aCmd);
+            BTRMGRLOG_INFO("Could not parse output of <%s>\n", aCmd);
         }
         else {
             if ('\n' == aData[strlen(aData) - 1]) {
@@ -466,7 +466,7 @@ BTRMGR_SD_GetData (
 #ifdef BTR_SYS_DIAG_IARM_ENABLE
                 lIARMStatus = IARM_Bus_Call(IARM_BUS_SYSMGR_NAME, IARM_BUS_SYSMGR_API_GetSystemStates, (void *)&param, sizeof(param));
                 if (IARM_RESULT_SUCCESS != lIARMStatus) {
-                    BTRMGRLOG_DEBUG("Failure : Return code is %d\n", lIARMStatus);
+                    BTRMGRLOG_INFO("Failure : Return code is %d\n", lIARMStatus);
                     rc = eBTRMgrFailure;
                 }
                 else {
@@ -507,7 +507,7 @@ BTRMGR_SD_GetData (
 
             BTRMGRLOG_DEBUG("Wifi status is %s\n", param.data.radio.params.status);
             if (IARM_RESULT_SUCCESS != lIARMStatus) {
-                BTRMGRLOG_DEBUG("Failure : Return code is %d\n", lIARMStatus);
+                BTRMGRLOG_INFO("Failure : Return code is %d\n", lIARMStatus);
                 rc = eBTRMgrFailure;
             }
             else {
@@ -541,7 +541,7 @@ BTRMGR_SD_GetData (
 #ifdef BTR_SYS_DIAG_IARM_ENABLE
                 lIARMStatus = IARM_Bus_Call(IARM_BUS_SYSMGR_NAME, IARM_BUS_SYSMGR_API_GetSystemStates, (void *)&param, sizeof(param));
                 if (IARM_RESULT_SUCCESS != lIARMStatus) {
-                    BTRMGRLOG_DEBUG("Failure : Return code is %d\n", lIARMStatus);
+                    BTRMGRLOG_INFO("Failure : Return code is %d\n", lIARMStatus);
                     rc = eBTRMgrFailure;
                 }
                 else {

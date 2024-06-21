@@ -688,7 +688,7 @@ BTRMgr_SI_GstSetVolume (
     (void)pipeline;
 
 
-    BTRMGRLOG_DEBUG("Volume at StreamIn Gst = %d, %f\n", ui8Volume, ui8Volume/100.0);
+    BTRMGRLOG_INFO("Volume at StreamIn Gst = %d, %f\n", ui8Volume, ui8Volume/100.0);
     g_object_set (volume, "volume", (double)(ui8Volume/100.0),  NULL);
 
     return eBTRMgrSIGstSuccess;

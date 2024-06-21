@@ -388,6 +388,7 @@ static BTRMGR_RSSIValue_t btrMgr_MapSignalStrengthToRSSI (int signalStrength);
 static eBTRMgrRet btrMgr_MapDevstatusInfoToEventInfo (void* p_StatusCB, BTRMGR_EventMessage_t* apstEventMessage, BTRMGR_Events_t type);
 static eBTRMgrRet btrMgr_GetDeviceProductDetails(BTRMgrDeviceHandle  ahBTRMgrDevHdl, unsigned int *pui32MproductId,unsigned int *pui32MVendorId);
 static gboolean btrMgr_IsPS4Gamepad(BTRMgrDeviceHandle  ahBTRMgrDevHdl);
+static eBTRMgrRet btrMgr_GetDeviceDetails (BTRMgrDeviceHandle ahBTRMgrDevHdl,stBTRCoreBTDevice *pstDeviceInfo);
 
 #ifndef LE_MODE
 static eBTRMgrRet btrMgr_StartCastingAudio (int outFileFd, int outMTUSize, unsigned int outDevDelay, eBTRCoreDevMediaType aenBtrCoreDevOutMType, void* apstBtrCoreDevOutMCodecInfo,BTRMgrDeviceHandle  devHandle,char* profileStr);
@@ -1292,7 +1293,7 @@ btrMgr_PauseDeviceDiscovery (
         if (BTRMGR_RESULT_SUCCESS == BTRMGR_StopDeviceDiscovery_Internal (aui8AdapterIdx, btrMgr_GetDiscoveryDeviceType(ahdiscoveryHdl))) {
 
             btrMgr_SetDiscoveryState (ahdiscoveryHdl, BTRMGR_DISCOVERY_ST_PAUSED);
-            BTRMGRLOG_DEBUG ("[%s] Successfully Paused Scan\n"
+            BTRMGRLOG_INFO ("[%s] Successfully Paused Scan\n"
                             , btrMgr_GetDiscoveryDeviceTypeAsString (btrMgr_GetDiscoveryDeviceType(ahdiscoveryHdl)));
         }
         else {
@@ -1329,7 +1330,7 @@ btrMgr_ResumeDeviceDiscovery (
 
             //TODO: Move before you make the call to StartDeviceDiscovery, store the previous state and restore the previous state in case of Failure
             btrMgr_SetDiscoveryState (ahdiscoveryHdl, BTRMGR_DISCOVERY_ST_RESUMED);
-            BTRMGRLOG_DEBUG ("[%s] Successfully Resumed Scan\n"
+            BTRMGRLOG_INFO ("[%s] Successfully Resumed Scan\n"
                             , btrMgr_GetDiscoveryDeviceTypeAsString (btrMgr_GetDiscoveryDeviceType(ahdiscoveryHdl)));
         } else {
             BTRMGRLOG_ERROR ("[%s] Failed Resume Scan!!!\n"
@@ -1355,7 +1356,7 @@ btrMgr_StopDeviceDiscovery (
 
         if (BTRMGR_RESULT_SUCCESS == BTRMGR_StopDeviceDiscovery_Internal (aui8AdapterIdx, btrMgr_GetDiscoveryDeviceType(ahdiscoveryHdl))) {
 
-            BTRMGRLOG_DEBUG ("[%s] Successfully Stopped scan\n"
+            BTRMGRLOG_INFO ("[%s] Successfully Stopped scan\n"
                             , btrMgr_GetDiscoveryDeviceTypeAsString (btrMgr_GetDiscoveryDeviceType(ahdiscoveryHdl)));
         }
         else {
@@ -1915,34 +1916,31 @@ btrMgr_IsPS4Gamepad(
 }
 
 static eBTRMgrRet
-btrMgr_GetDeviceProductDetails (
+btrMgr_GetDeviceDetails (
     BTRMgrDeviceHandle  ahBTRMgrDevHdl,
-    unsigned int *pui32MproductId,
-    unsigned int *pui32MVendorId
-) {
+    stBTRCoreBTDevice   *pstDeviceInfo
+){
     eBTRMgrRet                      lenBtrMgrRet = eBTRMgrFailure;
     stBTRCoreScannedDevicesCount    lstBtrCoreListOfSDevices;
     stBTRCorePairedDevicesCount     listOfPDevices;
     enBTRCoreRet                    lenBtrCoreRet   = enBTRCoreSuccess;
     int                             i=0;
 
-    if (pui32MproductId == NULL || pui32MVendorId == NULL) {
+    if (NULL == pstDeviceInfo) {
+        BTRMGRLOG_ERROR ("Invalid device info\n");
         return eBTRMgrFailure;
     }
 
     MEMSET_S(&listOfPDevices, sizeof(listOfPDevices), 0, sizeof(listOfPDevices));
     MEMSET_S(&lstBtrCoreListOfSDevices, sizeof(lstBtrCoreListOfSDevices), 0, sizeof(lstBtrCoreListOfSDevices));
-
     lenBtrCoreRet = BTRCore_GetListOfPairedDevices(ghBTRCoreHdl, &listOfPDevices);
     if (lenBtrCoreRet == enBTRCoreSuccess) {
         if (listOfPDevices.numberOfDevices) {
             for (i = 0; i < listOfPDevices.numberOfDevices; i++) {
                 if (ahBTRMgrDevHdl == listOfPDevices.devices[i].tDeviceId) {
-                    *pui32MproductId = listOfPDevices.devices[i].ui32ModaliasProductId;
-                    *pui32MVendorId = listOfPDevices.devices[i].ui32ModaliasVendorId;
+                    MEMCPY_S(pstDeviceInfo,sizeof(stBTRCoreBTDevice),&listOfPDevices.devices[i],sizeof(listOfPDevices.devices[0]));
                     lenBtrMgrRet = eBTRMgrSuccess;
-                    BTRMGRLOG_INFO("MProduct: %04X Mvendor: %04X\n",*pui32MproductId,*pui32MVendorId);
-		    return lenBtrMgrRet;
+                    return lenBtrMgrRet;
                 }
             }
         }
@@ -1952,16 +1950,13 @@ btrMgr_GetDeviceProductDetails (
     } else {
         BTRMGRLOG_ERROR ("Failed to get paired devices information\n");
     }
-
     lenBtrCoreRet  = BTRCore_GetListOfScannedDevices (ghBTRCoreHdl, &lstBtrCoreListOfSDevices);
     if (lenBtrCoreRet == enBTRCoreSuccess) {
         if (lstBtrCoreListOfSDevices.numberOfDevices) {
             for (i = 0; i < lstBtrCoreListOfSDevices.numberOfDevices; i++) {
                 if (ahBTRMgrDevHdl == lstBtrCoreListOfSDevices.devices[i].tDeviceId) {
-                    *pui32MproductId = lstBtrCoreListOfSDevices.devices[i].ui32ModaliasProductId;
-                    *pui32MVendorId = lstBtrCoreListOfSDevices.devices[i].ui32ModaliasVendorId;
+                    MEMCPY_S(pstDeviceInfo,sizeof(stBTRCoreBTDevice),&lstBtrCoreListOfSDevices.devices[i],sizeof(lstBtrCoreListOfSDevices.devices[0]));
                     lenBtrMgrRet = eBTRMgrSuccess;
-                    BTRMGRLOG_INFO("MProduct: %04X Mvendor: %04X\n",*pui32MproductId,*pui32MVendorId);
                     return lenBtrMgrRet;
                 }
             }
@@ -1973,6 +1968,29 @@ btrMgr_GetDeviceProductDetails (
     else {
         BTRMGRLOG_ERROR ("Failed to get scanned devices information\n");
     }
+    return lenBtrMgrRet;
+}
+
+static eBTRMgrRet
+btrMgr_GetDeviceProductDetails (
+    BTRMgrDeviceHandle  ahBTRMgrDevHdl,
+    unsigned int *pui32MproductId,
+    unsigned int *pui32MVendorId
+) {
+    eBTRMgrRet          lenBtrMgrRet = eBTRMgrFailure;
+    stBTRCoreBTDevice   stDeviceInfo;
+
+    MEMSET_S(&stDeviceInfo, sizeof(stBTRCoreBTDevice), 0, sizeof(stBTRCoreBTDevice));
+    if (eBTRMgrSuccess == btrMgr_GetDeviceDetails(ahBTRMgrDevHdl,&stDeviceInfo)) {
+        *pui32MproductId = stDeviceInfo.ui32ModaliasProductId;
+        *pui32MVendorId  = stDeviceInfo.ui32ModaliasVendorId;
+        BTRMGRLOG_DEBUG("MProduct: %04X Mvendor: %04X\n",*pui32MproductId,*pui32MVendorId);
+        lenBtrMgrRet = eBTRMgrSuccess;
+    }
+    else {
+        BTRMGRLOG_ERROR ("Failed to get product details\n");
+    }
+
     return lenBtrMgrRet;
 }
 
@@ -2644,6 +2662,7 @@ btrMgr_ConnectToDevice (
     unsigned int                    aui32ConnectRetryIdx,
     unsigned int                    aui32ConfirmIdx
 ) {
+    stBTRCoreBTDevice   stDeviceInfo;
     eBTRMgrRet          lenBtrMgrRet        = eBTRMgrSuccess;
     enBTRCoreRet        lenBtrCoreRet       = enBTRCoreSuccess;
     int                 i32PairDevIdx       = 0;
@@ -2695,7 +2714,7 @@ btrMgr_ConnectToDevice (
         else {
             for (i32PairDevIdx = 0; i32PairDevIdx <= gListOfPairedDevices.m_numOfDevices; i32PairDevIdx++) {
                  if (ahBTRMgrDevHdl == gListOfPairedDevices.m_deviceProperty[i32PairDevIdx].m_deviceHandle) {
-                     BTRMGRLOG_INFO ("Connected Successfully -  %llu - Name -  %s\n",ahBTRMgrDevHdl,gListOfPairedDevices.m_deviceProperty[i32PairDevIdx].m_name);
+                     BTRMGRLOG_INFO ("Connected Successfully handle,Name:  %llu,%s\n",ahBTRMgrDevHdl,gListOfPairedDevices.m_deviceProperty[i32PairDevIdx].m_name);
                      break;
                  }
             }
@@ -2725,8 +2744,16 @@ btrMgr_ConnectToDevice (
                 } while ((lenBtrCoreRet != enBTRCoreSuccess) && (--ui32sleepIdx));
             } while (--ui32confirmIdx);
 
+            //Inside this function there is a failure logs so, did not any failures logs here.
+            btrMgr_GetDeviceDetails(ahBTRMgrDevHdl,&stDeviceInfo);
+
             if (lenBtrCoreRet != enBTRCoreSuccess) {
-                BTRMGRLOG_ERROR ("Failed to Connect to this device - Confirmed - %llu\n", ahBTRMgrDevHdl);
+                //This is telemetry log. If we change this print,need to change and configure the telemetry string in xconf server.
+                BTRMGRLOG_ERROR ("Failed to Connect to this device - Confirmed name,class,apperance,modalias: %s,%u,%u,v%04Xp%04Xd%04X\n",
+                stDeviceInfo.pcDeviceName, stDeviceInfo.ui32DevClassBtSpec, stDeviceInfo.ui16DevAppearanceBleSpec,
+                stDeviceInfo.ui32ModaliasVendorId, stDeviceInfo.ui32ModaliasProductId, stDeviceInfo.ui32ModaliasDeviceId);
+                BTRMGRLOG_ERROR ("Connection Failed device MAC %s\n", stDeviceInfo.pcDeviceAddress);
+
                 lenBtrMgrRet = eBTRMgrFailure;
 
                 if (lenBTRCoreDeviceType == enBTRCoreHID) {
@@ -2747,7 +2774,12 @@ btrMgr_ConnectToDevice (
                 }
             }
             else {
-                BTRMGRLOG_DEBUG ("Succes Connect to this device - Confirmed - %llu DeviceType - %d\n", ahBTRMgrDevHdl,lenBTRCoreDeviceType);
+                //This is telemetry log. If we change this print,need to change and configure the telemetry string in xconf server.
+                BTRMGRLOG_INFO ("Succes Connect to this device - Confirmed name,class,apperance,modalias: %s,%u,%u,v%04Xp%04Xd%04X\n",
+                stDeviceInfo.pcDeviceName, stDeviceInfo.ui32DevClassBtSpec, stDeviceInfo.ui16DevAppearanceBleSpec,
+                stDeviceInfo.ui32ModaliasVendorId, stDeviceInfo.ui32ModaliasProductId, stDeviceInfo.ui32ModaliasDeviceId);
+
+                BTRMGRLOG_INFO ("Connect device - Confirmed - %llu DeviceType - %d MAC %s\n", ahBTRMgrDevHdl,lenBTRCoreDeviceType,stDeviceInfo.pcDeviceAddress);
 
                 if ((lenBTRCoreDeviceType == enBTRCoreSpeakers) || (lenBTRCoreDeviceType == enBTRCoreHeadSet)) {
                     btrMgr_AddPersistentEntry(aui8AdapterIdx, ahBTRMgrDevHdl, BTRMGR_A2DP_SINK_PROFILE_ID, 1);
@@ -2851,7 +2883,7 @@ btrMgr_StartAudioStreamingOut (
         BTRMGRLOG_WARN ("Its already streaming out. lets stop this and start on other device \n");
 
         lenBtrCoreRet = BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, ghBTRMgrDevHdlCurStreaming, &lenBTRCoreDevTy, &lenBTRCoreDevCl);
-        BTRMGRLOG_DEBUG ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBTRCoreDevTy, lenBTRCoreDevCl);
+        BTRMGRLOG_INFO ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBTRCoreDevTy, lenBTRCoreDevCl);
 
         if ((lenBTRCoreDevTy == enBTRCoreSpeakers) || (lenBTRCoreDevTy == enBTRCoreHeadSet)) {
             /* Streaming-Out is happening; stop it */
@@ -2922,7 +2954,7 @@ btrMgr_StartAudioStreamingOut (
     BTRMGR_GetPairedDevices (aui8AdapterIdx, &gListOfPairedDevices);
 
     lenBtrCoreRet = BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, ahBTRMgrDevHdl, &lenBTRCoreDevTy, &lenBTRCoreDevCl);
-    BTRMGRLOG_DEBUG ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBTRCoreDevTy, lenBTRCoreDevCl);
+    BTRMGRLOG_INFO ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBTRCoreDevTy, lenBTRCoreDevCl);
 
     if ((lenBTRCoreDevTy == enBTRCoreSpeakers) || (lenBTRCoreDevTy == enBTRCoreHeadSet)) {
         MEMCPY_S(ProfileStr,sizeof(ProfileStr),BTRMGR_A2DP_SINK_PROFILE_ID,sizeof(BTRMGR_A2DP_SINK_PROFILE_ID));
@@ -3002,7 +3034,7 @@ btrMgr_StartAudioStreamingOut (
                     BTRMGRLOG_INFO ("DevMedInfo SbcMinBitpool = %d\n", lpstBtrCoreDevMSbcInfo->ui8DevMSbcMinBitpool);
                     BTRMGRLOG_INFO ("DevMedInfo SbcMaxBitpool = %d\n", lpstBtrCoreDevMSbcInfo->ui8DevMSbcMaxBitpool);
                     BTRMGRLOG_INFO ("DevMedInfo SbcFrameLen   = %d\n", lpstBtrCoreDevMSbcInfo->ui16DevMSbcFrameLen);
-                    BTRMGRLOG_DEBUG("DevMedInfo SbcBitrate    = %d\n", lpstBtrCoreDevMSbcInfo->ui16DevMSbcBitrate);
+                    BTRMGRLOG_INFO ("DevMedInfo SbcBitrate    = %d\n", lpstBtrCoreDevMSbcInfo->ui16DevMSbcBitrate);
                 }
             }
 
@@ -4171,7 +4203,7 @@ BTRMGR_SetAdapterPowerStatus (
     if ((ghBTRMgrDevHdlCurStreaming) && (power_status == 0)) {
         /* This will internall stops the playback as well as disconnects. */
         lenBtrCoreRet = BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, ghBTRMgrDevHdlCurStreaming, &lenBTRCoreDevTy, &lenBTRCoreDevCl);
-        BTRMGRLOG_DEBUG ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBTRCoreDevTy, lenBTRCoreDevCl);
+        BTRMGRLOG_INFO ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBTRCoreDevTy, lenBTRCoreDevCl);
 
         if ((lenBTRCoreDevTy == enBTRCoreSpeakers) || (lenBTRCoreDevTy == enBTRCoreHeadSet)) {
             /* Streaming-Out is happening; stop it */
@@ -4721,7 +4753,7 @@ BTRMGR_GetDiscoveredDevices_Internal (
                 }
             }
             /*  Success */
-            BTRMGRLOG_INFO ("Successful\n");
+            BTRMGRLOG_DEBUG ("Successful\n");
         }
         else {
             BTRMGRLOG_WARN("No Device is found yet\n");
@@ -4736,6 +4768,7 @@ BTRMGR_PairDevice (
     unsigned char       aui8AdapterIdx,
     BTRMgrDeviceHandle  ahBTRMgrDevHdl
 ) {
+    stBTRCoreBTDevice       stDeviceInfo;
     BTRMGR_EventMessage_t   lstEventMessage;
     BTRMGR_Result_t         lenBtrMgrResult     = BTRMGR_RESULT_SUCCESS;
     enBTRCoreRet            lenBtrCoreRet       = enBTRCoreSuccess;
@@ -4767,7 +4800,7 @@ BTRMGR_PairDevice (
     }
 
     BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, ahBTRMgrDevHdl, &lenBTRCoreDevTy, &lenBTRCoreDevCl);
-    BTRMGRLOG_DEBUG ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBTRCoreDevTy, lenBTRCoreDevCl);
+    BTRMGRLOG_INFO ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBTRCoreDevTy, lenBTRCoreDevCl);
 
     if (!gIsHidGamePadEnabled && (lenBTRCoreDevCl == enBTRCore_DC_HID_GamePad)) {
         BTRMGRLOG_WARN ("BTR HID GamePad is currently Disabled\n");
@@ -4868,12 +4901,20 @@ BTRMGR_PairDevice (
             ui8isDevicePaired = 0;
         }
     }
+    //Inside this function there is a failure logs so, did not any failures logs here.
+    btrMgr_GetDeviceDetails(ahBTRMgrDevHdl,&stDeviceInfo);
 
     BTRMGR_GetPairedDevices (aui8AdapterIdx, &gListOfPairedDevices);
     for (j = 0; j <= gListOfPairedDevices.m_numOfDevices; j++) {
          if ((ahBTRMgrDevHdl == gListOfPairedDevices.m_deviceProperty[j].m_deviceHandle) && (BTRMGR_EVENT_DEVICE_PAIRING_COMPLETE == lBtMgrOutEvent )) {
-             BTRMGRLOG_INFO ("Paired Successfully -  %llu - Name - %s\n",ahBTRMgrDevHdl,gListOfPairedDevices.m_deviceProperty[j].m_name);
-             ui8isDevicePaired = 1;
+            BTRMGRLOG_DEBUG ("Paired device info: handle, Name -  %llu,%s\n",ahBTRMgrDevHdl,gListOfPairedDevices.m_deviceProperty[j].m_name);
+            //This is telemetry log. If we change this print,need to change and configure the telemetry string in xconf server.
+            BTRMGRLOG_INFO ("Paired Successfully name,class,apperance,modalias: %s,%u,%u,v%04Xp%04Xd%04X\n",
+            stDeviceInfo.pcDeviceName, stDeviceInfo.ui32DevClassBtSpec, stDeviceInfo.ui16DevAppearanceBleSpec,
+            stDeviceInfo.ui32ModaliasVendorId, stDeviceInfo.ui32ModaliasProductId, stDeviceInfo.ui32ModaliasDeviceId);
+            BTRMGRLOG_INFO ("Pairing success device MAC %s\n", stDeviceInfo.pcDeviceAddress);
+
+            ui8isDevicePaired = 1;
 
             if (gConnPairCompRstTimeOutRef) {
                 BTRMGRLOG_DEBUG ("Cancelling previous Pair Reset handle TimeOut Session : %u\n", gConnPairCompRstTimeOutRef);
@@ -4924,7 +4965,11 @@ BTRMGR_PairDevice (
             if (gfpcBBTRMgrEventOut) {
                 gfpcBBTRMgrEventOut(lstEventMessage);
             }
-            BTRMGRLOG_ERROR ("Failed to pair a device\n");
+            //This is telemetry log. If we change this print,need to change and configure the telemetry string in xconf server.
+            BTRMGRLOG_ERROR ("Failed to pair a device name,class,apperance,modalias: %s,%u,%u,v%04Xp%04Xd%04X\n",
+            stDeviceInfo.pcDeviceName, stDeviceInfo.ui32DevClassBtSpec, stDeviceInfo.ui16DevAppearanceBleSpec,
+            stDeviceInfo.ui32ModaliasVendorId, stDeviceInfo.ui32ModaliasProductId, stDeviceInfo.ui32ModaliasDeviceId);
+            BTRMGRLOG_ERROR ("pairing failed device MAC %s\n",stDeviceInfo.pcDeviceAddress);
         }
     }
 
@@ -4938,6 +4983,7 @@ BTRMGR_UnpairDevice (
     unsigned char       aui8AdapterIdx,
     BTRMgrDeviceHandle  ahBTRMgrDevHdl
 ) {
+    stBTRCoreBTDevice       stDeviceInfo;
     BTRMGR_Result_t         lenBtrMgrResult     = BTRMGR_RESULT_SUCCESS;
     enBTRCoreRet            lenBtrCoreRet       = enBTRCoreSuccess;
     enBTRCoreDeviceType     lenBTRCoreDevTy     = enBTRCoreSpeakers;
@@ -4970,7 +5016,7 @@ BTRMGR_UnpairDevice (
     }
 
     lenBtrCoreRet = BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, ahBTRMgrDevHdl, &lenBTRCoreDevTy, &lenBTRCoreDevCl);
-    BTRMGRLOG_DEBUG ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBTRCoreDevTy, lenBTRCoreDevCl);
+    BTRMGRLOG_INFO ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBTRCoreDevTy, lenBTRCoreDevCl);
 
 
 #ifdef LE_MODE
@@ -5008,8 +5054,16 @@ BTRMGR_UnpairDevice (
         }
     }
 
+    //Inside this function there is a failure logs so, did not any failures logs here.
+    btrMgr_GetDeviceDetails(ahBTRMgrDevHdl,&stDeviceInfo);
+
     if (enBTRCoreSuccess != BTRCore_UnPairDevice(ghBTRCoreHdl, ahBTRMgrDevHdl)) {
-        BTRMGRLOG_ERROR ("Failed to unpair\n");
+        //This is telemetry log. If we change this print,need to change and configure the telemetry string in xconf server.
+        BTRMGRLOG_ERROR ("Failed to unpair name,class,apperance,modalias: %s,%u,%u,v%04Xp%04Xd%04X\n",
+        stDeviceInfo.pcDeviceName, stDeviceInfo.ui32DevClassBtSpec, stDeviceInfo.ui16DevAppearanceBleSpec,
+        stDeviceInfo.ui32ModaliasVendorId, stDeviceInfo.ui32ModaliasProductId, stDeviceInfo.ui32ModaliasDeviceId);
+        BTRMGRLOG_ERROR ("Unpairing failed device MAC %s\n",stDeviceInfo.pcDeviceAddress);
+
         lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
         lBtMgrOutEvent  = BTRMGR_EVENT_DEVICE_UNPAIRING_FAILED;
     }
@@ -5017,7 +5071,12 @@ BTRMGR_UnpairDevice (
         int j;
         for (j = 0; j <= gListOfPairedDevices.m_numOfDevices; j++) {
             if (ahBTRMgrDevHdl == gListOfPairedDevices.m_deviceProperty[j].m_deviceHandle) {
-                BTRMGRLOG_INFO ("Unpaired Successfully -  %llu - Name -  %s\n",ahBTRMgrDevHdl,gListOfPairedDevices.m_deviceProperty[j].m_name);
+                //This is telemetry log. If we change this print,need to change and configure the telemetry string in xconf server.
+                BTRMGRLOG_INFO ("Unpaired Successfully name,class,apperance,modalias: %s,%u,%u,v%04Xp%04Xd%04X\n",
+                stDeviceInfo.pcDeviceName, stDeviceInfo.ui32DevClassBtSpec, stDeviceInfo.ui16DevAppearanceBleSpec,
+                stDeviceInfo.ui32ModaliasVendorId, stDeviceInfo.ui32ModaliasProductId, stDeviceInfo.ui32ModaliasDeviceId);
+
+                BTRMGRLOG_INFO ("Unpaired device handle -  %llu - Name -  %s MAC %s\n",ahBTRMgrDevHdl,gListOfPairedDevices.m_deviceProperty[j].m_name, stDeviceInfo.pcDeviceAddress);
                 lstEventMessage.m_pairedDevice.m_isConnected = 0;
                 break;
             }
@@ -5121,12 +5180,12 @@ BTRMGR_GetPairedDevices (
                 lpstBtrMgrPDevice->m_ui32DevClassBtSpec = lstBtrCoreListOfPDevices.devices[i].ui32DevClassBtSpec;
                 lpstBtrMgrPDevice->m_ui16DevAppearanceBleSpec = lstBtrCoreListOfPDevices.devices[i].ui16DevAppearanceBleSpec;
 
-                BTRMGRLOG_INFO ("Paired Device ID = %lld Connected = %d\n", lstBtrCoreListOfPDevices.devices[i].tDeviceId, lstBtrCoreListOfPDevices.devices[i].bDeviceConnected);
-                BTRMGRLOG_INFO("Dev Address = %s Dev Type = %d \n",lpstBtrMgrPDevice->m_deviceAddress,lpstBtrMgrPDevice->m_deviceType);
+                BTRMGRLOG_INFO ("Paired Device ID = %lld Connected = %d Dev Address = %s Dev Type = %d\n", lstBtrCoreListOfPDevices.devices[i].tDeviceId, lstBtrCoreListOfPDevices.devices[i].bDeviceConnected, lpstBtrMgrPDevice->m_deviceAddress,lpstBtrMgrPDevice->m_deviceType);
+                //BTRMGRLOG_INFO("Dev Address = %s Dev Type = %d \n",lpstBtrMgrPDevice->m_deviceAddress,lpstBtrMgrPDevice->m_deviceType);
 
                 lpstBtrMgrPDevice->m_serviceInfo.m_numOfService = lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.numberOfService;
                 for (j = 0; j < lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.numberOfService; j++) {
-                    BTRMGRLOG_INFO ("Profile ID = %u; Profile Name = %s\n", lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.profile[j].uuid_value,
+                    BTRMGRLOG_DEBUG ("Profile ID = %u; Profile Name = %s\n", lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.profile[j].uuid_value,
                                                                             lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.profile[j].profile_name);
                     lpstBtrMgrPDevice->m_serviceInfo.m_profileInfo[j].m_uuid = lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.profile[j].uuid_value;
                     STRCPY_S(lpstBtrMgrPDevice->m_serviceInfo.m_profileInfo[j].m_profile,sizeof(lpstBtrMgrPDevice->m_serviceInfo.m_profileInfo[j].m_profile), lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.profile[j].profile_name);
@@ -5171,7 +5230,7 @@ BTRMGR_ConnectToDevice (
     }
 
     BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, ahBTRMgrDevHdl, &lenBTRCoreDevTy, &lenBTRCoreDevCl);
-    BTRMGRLOG_DEBUG (" Device Type = %d\t Device Class = %x\n", lenBTRCoreDevTy, lenBTRCoreDevCl);
+    BTRMGRLOG_INFO (" Device Type = %d\t Device Class = %x\n", lenBTRCoreDevTy, lenBTRCoreDevCl);
 
     if (!gIsHidGamePadEnabled && (lenBTRCoreDevCl == enBTRCore_DC_HID_GamePad)) {
         BTRMGRLOG_WARN ("BTR HID GamePad is currently Disabled\n");
@@ -5192,6 +5251,7 @@ BTRMGR_DisconnectFromDevice (
     unsigned char       aui8AdapterIdx,
     BTRMgrDeviceHandle  ahBTRMgrDevHdl
 ) {
+    stBTRCoreBTDevice       stDeviceInfo;
     BTRMGR_Result_t         lenBtrMgrResult = BTRMGR_RESULT_SUCCESS;
     enBTRCoreRet            lenBtrCoreRet   = enBTRCoreSuccess;
     enBTRCoreDeviceType     lenBTRCoreDevTy = enBTRCoreSpeakers;
@@ -5209,7 +5269,7 @@ BTRMGR_DisconnectFromDevice (
     }
 
     lenBtrCoreRet = BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, ahBTRMgrDevHdl, &lenBTRCoreDevTy, &lenBTRCoreDevCl);
-    BTRMGRLOG_DEBUG ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBTRCoreDevTy, lenBTRCoreDevCl);
+    BTRMGRLOG_INFO ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBTRCoreDevTy, lenBTRCoreDevCl);
 
     if (((lenBtrMgrDevOpType = btrMgr_MapDeviceOpFromDeviceType( btrMgr_MapDeviceTypeFromCore(lenBTRCoreDevCl))) == BTRMGR_DEVICE_OP_TYPE_UNKNOWN) &&
         (lenBtrCoreRet   == enBTRCoreFailure) &&
@@ -5316,12 +5376,24 @@ BTRMGR_DisconnectFromDevice (
             } while ((lenBtrCoreRet != enBTRCoreSuccess) && (--ui32sleepIdx));
         } while (--ui32confirmIdx);
 
+        //Inside this function there is a failure logs so, did not any failures logs here.
+        btrMgr_GetDeviceDetails(ahBTRMgrDevHdl,&stDeviceInfo);
+
         if (lenBtrCoreRet != enBTRCoreSuccess) {
-            BTRMGRLOG_ERROR ("Failed to Disconnect from this device - Confirmed\n");
+            //This is telemetry log. If we change this print,need to change and configure the telemetry string in xconf server.
+            BTRMGRLOG_ERROR ("Failed to Disconnect from this device - Confirmed name,class,apperance,modalias: %s,%u,%u,v%04Xp%04Xd%04X\n",
+            stDeviceInfo.pcDeviceName, stDeviceInfo.ui32DevClassBtSpec, stDeviceInfo.ui16DevAppearanceBleSpec,
+            stDeviceInfo.ui32ModaliasVendorId, stDeviceInfo.ui32ModaliasProductId, stDeviceInfo.ui32ModaliasDeviceId);
+            BTRMGRLOG_ERROR ("Disconnect failure device MAC %s\n", stDeviceInfo.pcDeviceAddress);
+
             lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
         }
         else {
-            BTRMGRLOG_DEBUG ("Success Disconnect from this device - Confirmed\n");
+            //This is telemetry log. If we change this print,need to change and configure the telemetry string in xconf server.
+            BTRMGRLOG_INFO ("Success Disconnect from this device - Confirmed name,class,apperance,modalias: %s,%u,%u,v%04Xp%04Xd%04X\n",
+            stDeviceInfo.pcDeviceName, stDeviceInfo.ui32DevClassBtSpec, stDeviceInfo.ui16DevAppearanceBleSpec,
+            stDeviceInfo.ui32ModaliasVendorId, stDeviceInfo.ui32ModaliasProductId, stDeviceInfo.ui32ModaliasDeviceId);
+            BTRMGRLOG_INFO ("Disconnect success device MAC %s\n", stDeviceInfo.pcDeviceAddress);
 
             if (lenBTRCoreDevTy == enBTRCoreLE) {
                 gIsLeDeviceConnected = 0;
@@ -6116,7 +6188,7 @@ BTRMGR_StartAudioStreamingIn (
             BTRMGRLOG_INFO ("DevMedInfo SbcMinBitpool   = %d\n", lpstBtrCoreDevMSbcInfo->ui8DevMSbcMinBitpool);
             BTRMGRLOG_INFO ("DevMedInfo SbcMaxBitpool   = %d\n", lpstBtrCoreDevMSbcInfo->ui8DevMSbcMaxBitpool);
             BTRMGRLOG_INFO ("DevMedInfo SbcFrameLen     = %d\n", lpstBtrCoreDevMSbcInfo->ui16DevMSbcFrameLen);
-            BTRMGRLOG_DEBUG("DevMedInfo SbcBitrate      = %d\n", lpstBtrCoreDevMSbcInfo->ui16DevMSbcBitrate);
+            BTRMGRLOG_INFO ("DevMedInfo SbcBitrate      = %d\n", lpstBtrCoreDevMSbcInfo->ui16DevMSbcBitrate);
         }
         else if (lenBtrCoreDevInMType == eBTRCoreDevMediaTypeAAC) {
             stBTRCoreDevMediaMpegInfo*   lpstBtrCoreDevMAacInfo = (stBTRCoreDevMediaMpegInfo*)lpstBtrCoreDevInMCodecInfo;
@@ -8015,7 +8087,7 @@ BTRMGR_LE_SetGattPropertyValue (
         lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
     }
     else {
-        BTRMGRLOG_DEBUG("Value is %s\n", aValue);
+        BTRMGRLOG_INFO("Value is %s\n", aValue);
 
 #if 1
         if (enBTRCoreSuccess != BTRCore_SetPropertyValue(ghBTRCoreHdl, aUUID, aValue, aElement)) {
@@ -8259,13 +8331,13 @@ static gboolean btrMgr_SetVolumeHoldOffTimerCb(gpointer user_data)
         for (BtrMgrActualVolume = mediaStatus->m_mediaPlayerVolume - 10; (BtrMgrActualVolume > BtrMgrPersistVolume) && (BtrMgrActualVolume >= 0) ; BtrMgrActualVolume -= 10) {
             lstBTRCoreMediaCData.m_mediaAbsoluteVolume = BtrMgrActualVolume;
             if (enBTRCoreSuccess == BTRCore_MediaControl(ghBTRCoreHdl, mediaStatusCB->deviceId, lenBTRCoreDevTy, lenBTRCoreMediaCtrl, &lstBTRCoreMediaCData)) {
-                BTRMGRLOG_DEBUG("Media control Volume DOWN command succes for devid - %lld AV - %d PV - %d\n",mediaStatusCB->deviceId,BtrMgrActualVolume,BtrMgrPersistVolume);
+                BTRMGRLOG_INFO("Media control Volume DOWN command succes for devid - %lld AV - %d PV - %d\n",mediaStatusCB->deviceId,BtrMgrActualVolume,BtrMgrPersistVolume);
             }
         }
         if (BtrMgrPersistVolume == 0 && BtrMgrActualVolume < 0) {
             lstBTRCoreMediaCData.m_mediaAbsoluteVolume = BtrMgrPersistVolume;
             if (enBTRCoreSuccess == BTRCore_MediaControl(ghBTRCoreHdl, mediaStatusCB->deviceId, lenBTRCoreDevTy, lenBTRCoreMediaCtrl, &lstBTRCoreMediaCData)) {
-                BTRMGRLOG_DEBUG("Media control MIN Volume  command succes ....\n");
+                BTRMGRLOG_INFO("Media control MIN Volume  command succes ....\n");
             }
         }
     } else if (mediaStatus->m_mediaPlayerVolume < BtrMgrPersistVolume) {
@@ -8273,13 +8345,13 @@ static gboolean btrMgr_SetVolumeHoldOffTimerCb(gpointer user_data)
         for (BtrMgrActualVolume = mediaStatus->m_mediaPlayerVolume + 10;  (BtrMgrActualVolume < BtrMgrPersistVolume) && (BtrMgrActualVolume <= 255) ; BtrMgrActualVolume += 10) {
             lstBTRCoreMediaCData.m_mediaAbsoluteVolume = BtrMgrActualVolume;
             if (enBTRCoreSuccess == BTRCore_MediaControl(ghBTRCoreHdl, mediaStatusCB->deviceId, lenBTRCoreDevTy, lenBTRCoreMediaCtrl, &lstBTRCoreMediaCData)) {
-                BTRMGRLOG_DEBUG("Media control Volume UP command succes for devid - %lld AV - %d PV - %d\n",mediaStatusCB->deviceId,BtrMgrActualVolume,BtrMgrPersistVolume);
+                BTRMGRLOG_INFO("Media control Volume UP command succes for devid - %lld AV - %d PV - %d\n",mediaStatusCB->deviceId,BtrMgrActualVolume,BtrMgrPersistVolume);
             }
         }
         if (BtrMgrPersistVolume == BTRMGR_SO_MAX_VOLUME && BtrMgrActualVolume > BTRMGR_SO_MAX_VOLUME) {
             lstBTRCoreMediaCData.m_mediaAbsoluteVolume = BtrMgrPersistVolume;
             if (enBTRCoreSuccess == BTRCore_MediaControl(ghBTRCoreHdl, mediaStatusCB->deviceId, lenBTRCoreDevTy, lenBTRCoreMediaCtrl, &lstBTRCoreMediaCData)) {
-                BTRMGRLOG_DEBUG("Media control MAX Volume command succes ....\n");
+                BTRMGRLOG_INFO("Media control MAX Volume command succes ....\n");
             }
         }
     } else {
@@ -8437,7 +8509,7 @@ btrMgr_SOStatusCb (
     stBTRMgrStreamingInfo*  lpstBTRMgrStrmInfo   = (stBTRMgrStreamingInfo*)apvUserData; 
 
     if (lpstBTRMgrStrmInfo && apstBtrMgrSoStatus) {
-        BTRMGRLOG_DEBUG ("Entering\n");
+        BTRMGRLOG_INFO ("Entering\n");
 
         //TODO: Not happy that we are doing in the context of the callback.
         //      If possible move to a task thread
@@ -8471,7 +8543,7 @@ btrMgr_SIStatusCb (
     stBTRMgrStreamingInfo*  lpstBTRMgrStrmInfo   = (stBTRMgrStreamingInfo*)apvUserData; 
 
     if (lpstBTRMgrStrmInfo && apstBtrMgrSiStatus) {
-        BTRMGRLOG_DEBUG ("Entering\n");
+        BTRMGRLOG_INFO ("Entering\n");
 
         //TODO: Not happy that we are doing in the context of the callback.
         //      If possible move to a task thread
@@ -8545,7 +8617,7 @@ btrMgr_DeviceStatusCb (
 #endif
     MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
 
-    BTRMGRLOG_INFO ("Received status callback\n");
+    BTRMGRLOG_DEBUG ("Received status callback\n");
 
     if (p_StatusCB) {
 
@@ -9356,7 +9428,7 @@ btrMgr_ConnectionInAuthenticationCb (
 
                     if (ghBTRMgrDevHdlLastConnected) {
                         CheckStatusRetryCount = 0;
-                        BTRMGRLOG_DEBUG ("Disconnecting from previous AudioIn connection(%llu)!\n", ghBTRMgrDevHdlLastConnected);
+                        BTRMGRLOG_INFO ("Disconnecting from previous AudioIn connection(%llu)!\n", ghBTRMgrDevHdlLastConnected);
 
                         if (BTRMGR_RESULT_SUCCESS != BTRMGR_DisconnectFromDevice(0, ghBTRMgrDevHdlLastConnected)) {
                             BTRMGRLOG_INFO("Initating different thread to check the disconnection status of the device ..\n");
@@ -9404,7 +9476,7 @@ btrMgr_ConnectionInAuthenticationCb (
              enBTRCoreDevStPaired == apstConnCbInfo->eDevicePrevState ||
              enBTRCoreDevStConnecting == apstConnCbInfo->eDeviceCurrState)) {
 #endif
-            BTRMGRLOG_DEBUG ("Paired - Last Connected device...\n");
+            BTRMGRLOG_INFO ("Paired - Last Connected device...\n");
 #ifndef LE_MODE
             if (gIsAudOutStartupInProgress != BTRMGR_STARTUP_AUD_INPROGRESS) {
 #endif
@@ -9649,7 +9721,7 @@ btrMgr_MediaStatusCb (
 
                /* For AUDIO OUT devices, updating the media status info based on the persistent memory and initiated a timer to set the volume */
                if ((ghBTRMgrDevHdlVolSetupInProgress == mediaStatusCB->deviceId) && (lenBTRCoreDevTy == enBTRCoreSpeakers || lenBTRCoreDevTy == enBTRCoreHeadSet) && (btrMgr_GetLastVolume(0, &lui8Volume,mediaStatusCB->deviceId,BTRMGR_A2DP_SINK_PROFILE_ID) == eBTRMgrSuccess) && (lui8Volume != mediaStatus->m_mediaPlayerVolume)) {
-                   BTRMGRLOG_DEBUG("Setting the volume based on the persistent data - %d MP Vol - %d ...\n",lui8Volume,mediaStatus->m_mediaPlayerVolume);
+                   BTRMGRLOG_INFO("Setting the volume based on the persistent data - %d MP Vol - %d ...\n",lui8Volume,mediaStatus->m_mediaPlayerVolume);
                    gSkipVolumeUpdate = TRUE;
                    btrMgr_ResetSkipVolumeUpdateTimer();
                    btrMgr_SetVolumeHoldOffTimer(mediaStatusCB);

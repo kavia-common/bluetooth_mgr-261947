@@ -264,7 +264,7 @@ BTRMgr_PI_SetConnectionStatus (
     if (btProfiles != NULL) {
         // Read Profile details
         profileCount = cJSON_GetArraySize(btProfiles);
-        BTRMGRLOG_DEBUG ("Successfully Parsed Persistent profile, Profile count = %d\n",profileCount);
+        BTRMGRLOG_INFO ("Successfully Parsed Persistent profile, Profile count = %d\n",profileCount);
 
         for (pcount = 0; pcount < profileCount; pcount++ ) {
             char* profileId = NULL;
@@ -290,7 +290,7 @@ BTRMgr_PI_SetConnectionStatus (
                                     writeToPersistentFile(BTRMGR_PERSISTENT_DATA_PATH, btData);
                                 } else {
                                       //CID 336973: Dereference before null check (REVERSE_INULL)
-                                      BTRMGRLOG_DEBUG ("Appending object to JSON file %d \n",ConStatus->valueint);
+                                      BTRMGRLOG_INFO ("Appending object to JSON file %d \n",ConStatus->valueint);
                                       if(ConStatus->valueint != persistentData->ConStatus) {
                                           cJSON_SetNumberValue(ConStatus,persistentData->ConStatus);
                                           writeToPersistentFile(BTRMGR_PERSISTENT_DATA_PATH, btData);
@@ -348,7 +348,7 @@ BTRMgr_PI_GetVolume (
     if (btProfiles != NULL) {
         // Read Profile details
         profileCount = cJSON_GetArraySize(btProfiles);
-        BTRMGRLOG_DEBUG ("Successfully Parsed Persistent profile, Profile count = %d\n",profileCount);
+        BTRMGRLOG_INFO ("Successfully Parsed Persistent profile, Profile count = %d\n",profileCount);
 
         for (pcount = 0; pcount < profileCount; pcount++ ) {
             char* profileId = NULL;
@@ -371,7 +371,7 @@ BTRMgr_PI_GetVolume (
                                 deviceFound = 1;
                                 cJSON *Volume = cJSON_GetObjectItem(device,"Volume");
                                 if (Volume == NULL) {
-                                    BTRMGRLOG_DEBUG ("Volume param not found \n");
+                                    BTRMGRLOG_INFO ("Volume param not found \n");
                                     return eBTRMgrFailure;
                                 }
                                 persistentData->Volume  = (unsigned char ) atoi (Volume->valuestring);
@@ -424,7 +424,7 @@ BTRMgr_PI_SetVolume (
     if (btProfiles != NULL) {
         // Read Profile details
         profileCount = cJSON_GetArraySize(btProfiles);
-        BTRMGRLOG_DEBUG ("Successfully Parsed Persistent profile, Profile count = %d\n",profileCount);
+        BTRMGRLOG_INFO ("Successfully Parsed Persistent profile, Profile count = %d\n",profileCount);
 
         for (pcount = 0; pcount < profileCount; pcount++ ) {
             char* profileId = NULL;
@@ -604,7 +604,7 @@ BTRMgr_PI_GetAllProfiles (
     if (btProfiles != NULL) {
         // Read Profile details
         profileCount = cJSON_GetArraySize(btProfiles);
-        BTRMGRLOG_DEBUG ("Successfully Parsed Persistent profile, Profile count = %d\n",profileCount);
+        BTRMGRLOG_INFO ("Successfully Parsed Persistent profile, Profile count = %d\n",profileCount);
 
         persistentData->numOfProfiles = profileCount;
         for (pcount = 0; pcount < profileCount; pcount++ ) {
@@ -643,7 +643,7 @@ BTRMgr_PI_GetAllProfiles (
                                     persistentData->profileList[pcount].deviceList[dcount].lastConnected = 0;
                                 }
                                 
-                                BTRMGRLOG_DEBUG ("Parsing device details, Device- %s, Status-%d, Profile-%s\n",deviceId,isConnect,profileId);
+                                BTRMGRLOG_INFO ("Parsing device details, Device- %s, Status-%d, Profile-%s\n",deviceId,isConnect,profileId);
 
 #ifdef RDKTV_PERSIST_VOLUME_SKY
                                 if(cJSON_GetObjectItem(device,"Volume")) {
@@ -692,7 +692,7 @@ BTRMgr_PI_AddProfile (
 
         for(pcount=0; pcount<profileCount ; pcount++) {
             if(strcmp(piData.profileList[pcount].profileId,persistProfile->profileId) == 0) { // Profile already exists simply add device
-                BTRMGRLOG_DEBUG ("Profile entry already exists,need to add device alone  \n");
+                BTRMGRLOG_INFO ("Profile entry already exists,need to add device alone  \n");
                 int deviceCnt = piData.profileList[pcount].numOfDevices;
                 // Check if it is a duplicate entry
                 int dcount = 0;
@@ -710,7 +710,7 @@ BTRMgr_PI_AddProfile (
                     }
                 }
                 // Not a duplicate add device to same profile
-                BTRMGRLOG_DEBUG ("Not a duplicate device appending new device to deviceLits- %lld  \n",persistProfile->deviceId);
+                BTRMGRLOG_INFO ("Not a duplicate device appending new device to deviceLits- %lld  \n",persistProfile->deviceId);
                 piData.profileList[pcount].deviceList[dcount].deviceId = persistProfile->deviceId;
                 piData.profileList[pcount].deviceList[dcount].isConnected = persistProfile->isConnect;
 #ifdef RDKTV_PERSIST_VOLUME_SKY
@@ -723,7 +723,7 @@ BTRMgr_PI_AddProfile (
         }
 
         if(0 == isObjectAdded) { // Seems like its a new profile add it
-            BTRMGRLOG_DEBUG ("New Profile found, add to profile list -  %s \n",persistProfile->profileId);
+            BTRMGRLOG_INFO ("New Profile found, add to profile list -  %s \n",persistProfile->profileId);
             piData.profileList[pcount].numOfDevices = 1;
             STRCPY_S(piData.profileList[pcount].profileId,sizeof(piData.profileList[pcount].profileId),persistProfile->profileId);
             piData.profileList[pcount].deviceList[0].deviceId = persistProfile->deviceId;
@@ -733,11 +733,11 @@ BTRMgr_PI_AddProfile (
 #endif
             piData.numOfProfiles++;
             isObjectAdded = 1;
-            BTRMGRLOG_DEBUG ("New Profile added -  %s \n",persistProfile->profileId);
+            BTRMGRLOG_INFO ("New Profile added -  %s \n",persistProfile->profileId);
         }
     }
     else { // Data is empty now, Lets create one and add
-        BTRMGRLOG_DEBUG ("Data is empty creating new entry -  %s \n",persistProfile->profileId);
+        BTRMGRLOG_INFO ("Data is empty creating new entry -  %s \n",persistProfile->profileId);
         STRCPY_S(piData.adapterId,sizeof(piData.adapterId),persistProfile->adapterId);
         piData.numOfProfiles = 1;
         piData.profileList[0].numOfDevices =1;
@@ -752,7 +752,7 @@ BTRMgr_PI_AddProfile (
 
 
     if(isObjectAdded) {
-        BTRMGRLOG_DEBUG ("Writing changes to file -  %s \n",persistProfile->profileId);
+        BTRMGRLOG_INFO ("Writing changes to file -  %s \n",persistProfile->profileId);
         BTRMgr_PI_SetAllProfiles(hBTRMgrPiHdl,&piData);
     }
     if (persistProfile->isConnect)
@@ -818,7 +818,7 @@ BTRMgr_PI_SetAllProfiles (
                 }
 #endif
                 cJSON_AddItemToArray(devices, device);
-                BTRMGRLOG_DEBUG ("Device Added:- %s, Status- %d,\n",deviceId,persistentData->profileList[pcount].deviceList[dcount].isConnected);
+                BTRMGRLOG_INFO ("Device Added:- %s, Status- %d,\n",deviceId,persistentData->profileList[pcount].deviceList[dcount].isConnected);
             }
             Profile = cJSON_CreateObject();
             cJSON_AddStringToObject(Profile,"ProfileId",persistentData->profileList[pcount].profileId);
@@ -834,10 +834,10 @@ BTRMgr_PI_SetAllProfiles (
     if (profileCount != 0) {
         cJSON_AddStringToObject(piData,"AdapterId",persistentData->adapterId);
         cJSON_AddItemToObject(piData, "Profiles", Profiles);
-        BTRMGRLOG_DEBUG ("Writing Profile details - %s\n",persistentData->profileList[pcount].profileId);
+        BTRMGRLOG_INFO ("Writing Profile details - %s\n",persistentData->profileList[pcount].profileId);
     }
     else { // No profiles exists empty file
-        BTRMGRLOG_DEBUG ("Writing empty data\n");
+        BTRMGRLOG_INFO ("Writing empty data\n");
     }
 
     if (persistentData->limitBeaconDetection[0] != '\0') {
@@ -867,21 +867,21 @@ BTRMgr_PI_RemoveProfile (
         return eBTRMgrFailure;
     }
 
-    BTRMGRLOG_DEBUG ("Removing profile - %s\n",persistProfile->profileId);
+    BTRMGRLOG_INFO ("Removing profile - %s\n",persistProfile->profileId);
     BTRMgr_PI_GetAllProfiles(hBTRMgrPiHdl,&piData);
     int profileCount = piData.numOfProfiles;
     if( profileCount > 0) { // Seems like some profile are already
         BTRMGRLOG_DEBUG ("Profiles not empty- %s\n",persistProfile->profileId);
         for(pcount = 0; pcount < profileCount; pcount++) {
             if(strcmp(piData.profileList[pcount].profileId,persistProfile->profileId) == 0) { // Profile already exists simply remove device
-                BTRMGRLOG_DEBUG ("Profile match found - %s find device\n",persistProfile->profileId);
+                BTRMGRLOG_INFO ("Profile match found - %s find device\n",persistProfile->profileId);
                 int deviceCnt = piData.profileList[pcount].numOfDevices;
                 // Check if it is a duplicate entry
                 int dcount = 0,dcountnew = 0;
                 BTRMGRLOG_DEBUG ("Number of devices - %d \n",deviceCnt);
                 for(dcount = 0; dcount < deviceCnt; dcount++) {
                     if(piData.profileList[pcount].deviceList[dcount].deviceId == persistProfile->deviceId) {
-                        BTRMGRLOG_DEBUG ("Profile match found && Device Match Found - %s Deleting device %lld\n",
+                        BTRMGRLOG_INFO ("Profile match found && Device Match Found - %s Deleting device %lld\n",
                                 persistProfile->profileId, persistProfile->deviceId);
                         piData.profileList[pcount].deviceList[dcount].deviceId = 0;
                         piData.profileList[pcount].deviceList[dcount].isConnected = 0;
@@ -897,7 +897,7 @@ BTRMgr_PI_RemoveProfile (
                         }
                         piData.profileList[pcount].numOfDevices--;
                         isObjectRemoved = 1;
-                        BTRMGRLOG_DEBUG ("Profile match found && Device Match Found - %s Delete Success %lld\n",
+                        BTRMGRLOG_INFO ("Profile match found && Device Match Found - %s Delete Success %lld\n",
                                 persistProfile->profileId, persistProfile->deviceId);
                         break;
                     }
@@ -968,7 +968,7 @@ eBTRMgrRet BTRMgr_PI_SetLastConnectedDevice(unsigned long long int deviceID)
     if (btProfiles != NULL) {
         // Read Profile details
         profileCount = cJSON_GetArraySize(btProfiles);
-        BTRMGRLOG_DEBUG ("Successfully Parsed Persistent profile, Profile count = %d\n",profileCount);
+        BTRMGRLOG_INFO ("Successfully Parsed Persistent profile, Profile count = %d\n",profileCount);
 
         for (pcount = 0; pcount < profileCount; pcount++ ) {
             char* profileId = NULL;
@@ -988,7 +988,7 @@ eBTRMgrRet BTRMgr_PI_SetLastConnectedDevice(unsigned long long int deviceID)
                         if(cJSON_GetObjectItem(device,"DeviceId")) {
                             deviceIdStored = cJSON_GetObjectItem(device,"DeviceId")->valuestring;
                             if((strtoll(deviceIdStored,NULL,10)) == deviceID) {
-                                BTRMGRLOG_DEBUG ("Appending object to JSON file %s, %u\n", deviceIdStored, 1);
+                                BTRMGRLOG_INFO ("Appending object to JSON file %s, %u\n", deviceIdStored, 1);
                                 cJSON *LastConnected = cJSON_GetObjectItem(device,"LastConnected");
                                 if (LastConnected == NULL) {
                                     cJSON_AddNumberToObject(device, "LastConnected", 1);
@@ -1000,7 +1000,7 @@ eBTRMgrRet BTRMgr_PI_SetLastConnectedDevice(unsigned long long int deviceID)
                                     BTRMGRLOG_TRACE ("Setting LastConnected success %u \n", 1);
                                 }
                             } else  { //device is not last connected set LastConnected to 0
-                                BTRMGRLOG_DEBUG ("Appending object to JSON file %s, %u\n", deviceIdStored, 0);
+                                BTRMGRLOG_INFO ("Appending object to JSON file %s, %u\n", deviceIdStored, 0);
                                 cJSON *LastConnected = cJSON_GetObjectItem(device,"LastConnected");
                                 if (LastConnected == NULL) {
                                     cJSON_AddNumberToObject(device, "LastConnected", 0);

@@ -203,7 +203,7 @@ BTRMGR_LeDecodeRxdWifiPayload (
     
     psrv_payload = cJSON_Parse((char const*)agWifiPayload);
     if (!psrv_payload) {
-        BTRMGRLOG_DEBUG("wifi_payload parse error!!");
+        BTRMGRLOG_INFO("wifi_payload parse error!!");
     }
     else {
         //decrypt wifi settings
@@ -412,7 +412,7 @@ BTRMGR_LeWifi_CheckWifiConnSuccess (
     IARM_Bus_Call(IARM_BUS_NM_SRV_MGR_NAME, IARM_BUS_WIFI_MGR_API_getConnectedSSID, (void *)&param, sizeof(param));
 
     if (!strncmp(param.data.getConnectedSSID.ssid, aSSID, strlen(aSSID))) {
-        BTRMGRLOG_DEBUG("Wifi has been successfully connected\n");
+        BTRMGRLOG_INFO("Wifi has been successfully connected\n");
         lRetCode = eBTRMgrSuccess;
     }
 #else
@@ -447,7 +447,7 @@ BTRMGR_LeWifi_ConnectToWifi (
         lRetCode = eBTRMgrFailure;
     }
 #else
-    BTRMGRLOG_DEBUG("Wifi not available\n");
+    BTRMGRLOG_INFO("Wifi not available\n");
 #endif /* #ifdef BTRTEST_LE_ONBRDG_ENABLE */
 
     return lRetCode;

@@ -318,7 +318,7 @@ BTRMgr_SO_GetVolume (
          leBtrMgrSoRet  = eBTRMgrFailure;
     } else {
          *ui8Volume = ui8GstVolume;
-         BTRMGRLOG_DEBUG("Volume get %d success \n", ui8GstVolume);
+         BTRMGRLOG_INFO("Volume get %d success \n", ui8GstVolume);
     }
 
     return leBtrMgrSoRet;
@@ -432,7 +432,7 @@ BTRMgr_SO_GetMute (
          leBtrMgrSoRet  = eBTRMgrFailure;
     } else {
          *mute = gmute;
-         BTRMGRLOG_DEBUG("mute get %d success \n", gmute);
+         BTRMGRLOG_INFO("mute get %d success \n", gmute);
     }
 
     return leBtrMgrSoRet;

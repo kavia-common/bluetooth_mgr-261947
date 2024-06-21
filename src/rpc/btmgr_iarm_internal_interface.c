@@ -205,7 +205,7 @@ btrMgr_SetAdapterPowerStatus (
     BTRMGR_Result_t  rc = BTRMGR_RESULT_SUCCESS;
     BTRMGR_IARMAdapterPower_t* pPowerStatus = (BTRMGR_IARMAdapterPower_t*) arg;
 
-    BTRMGRLOG_INFO ("Entering\n");
+    BTRMGRLOG_DEBUG ("Entering\n");
 
     if (!gIsBTRMGR_Internal_Inited) {
         retCode = IARM_RESULT_INVALID_STATE;
@@ -222,7 +222,7 @@ btrMgr_SetAdapterPowerStatus (
 
     rc = BTRMGR_SetAdapterPowerStatus(pPowerStatus->m_adapterIndex, pPowerStatus->m_powerStatus);
     if (BTRMGR_RESULT_SUCCESS == rc) {
-        BTRMGRLOG_INFO ("Success\n");
+        BTRMGRLOG_DEBUG ("Success\n");
     }
     else {
         retCode = IARM_RESULT_IPCCORE_FAIL; /* We do not have other IARM Error code to describe this. */
@@ -475,7 +475,7 @@ btrMgr_PairDevice (
 
     rc = BTRMGR_PairDevice(pPairDevice->m_adapterIndex, pPairDevice->m_deviceHandle);
     if (BTRMGR_RESULT_SUCCESS == rc) {
-        BTRMGRLOG_INFO ("Success\n");
+        BTRMGRLOG_DEBUG ("Success\n");
     }
     else {
 #if 0

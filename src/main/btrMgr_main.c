@@ -118,7 +118,7 @@ main (
 
         while (gbExitBTRMgr == false) {
             time(&curr);
-            printf ("BTMgr Bus: HeartBeat at %s\n", ctime(&curr));
+            //printf ("BTMgr Bus: HeartBeat at %s\n", ctime(&curr));
             fflush(stdout);
             sleep(10);
         }

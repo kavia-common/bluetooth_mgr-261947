@@ -206,7 +206,7 @@ btrMgr_AC_acmDataCapture_InTask (
             BTRMGRLOG_INFO("Debug mode is set but could not create file\n");
         }
     }
-    BTRMGRLOG_DEBUG ("Enter\n");
+    BTRMGRLOG_INFO ("Enter\n");
 
     do {
         /* Process incoming events */
@@ -216,7 +216,7 @@ btrMgr_AC_acmDataCapture_InTask (
                 leBtrMgrAcmDCCurOp = *((eBTRMgrACAcmDCOp*)lpeBtrMgrAcmDCOp);
                 g_free(lpeBtrMgrAcmDCOp);
                 lpeBtrMgrAcmDCOp = NULL;
-                BTRMGRLOG_DEBUG ("g_async_queue_timeout_pop %d\n", leBtrMgrAcmDCCurOp);
+                BTRMGRLOG_INFO ("g_async_queue_timeout_pop %d\n", leBtrMgrAcmDCCurOp);
             }
         }
 
@@ -239,7 +239,7 @@ btrMgr_AC_acmDataCapture_InTask (
                     BTRMGRLOG_ERROR("eBTRMgrACAcmDCStart - Invalid Socket Path\n");
                 }
                 else {
-                    BTRMGRLOG_DEBUG ("pcBtrMgrAcmSockPath = %s\n", pstBtrMgrAcHdl->pcBtrMgrAcmSockPath);
+                    BTRMGRLOG_INFO ("pcBtrMgrAcmSockPath = %s\n", pstBtrMgrAcHdl->pcBtrMgrAcmSockPath);
 
                     lstBtrMgrAcmDCSockAddr.sun_family = AF_UNIX;
                     strncpy(lstBtrMgrAcmDCSockAddr.sun_path, pstBtrMgrAcHdl->pcBtrMgrAcmSockPath, (sizeof(lstBtrMgrAcmDCSockAddr.sun_path) - 1));//CID:136289 - Buffer size and 23363 - Overrun
@@ -254,7 +254,7 @@ btrMgr_AC_acmDataCapture_InTask (
                     if ((li32BtrMgrAcmDCSockFd != -1) &&
                         ((li32BtrMgrAcmDCSockFlags = fcntl(li32BtrMgrAcmDCSockFd, F_GETFL, 0)) != -1) &&
                         (fcntl(li32BtrMgrAcmDCSockFd, F_SETFL, li32BtrMgrAcmDCSockFlags | O_NONBLOCK) != -1)) {
-                        BTRMGRLOG_DEBUG("eBTRMgrACAcmDCStart - Socket O_NONBLOCK : SUCCESS\n");
+                        BTRMGRLOG_INFO("eBTRMgrACAcmDCStart - Socket O_NONBLOCK : SUCCESS\n");
                     }
                     
                     if ((li32BtrMgrAcmDCSockFd != -1) && 
@@ -408,7 +408,7 @@ btrMgr_AC_acmDataCapture_InTask (
     {
         fclose(pstDebugInfoFp);
     }
-    BTRMGRLOG_DEBUG ("Exit\n");
+    BTRMGRLOG_INFO ("Exit\n");
 
     return NULL;
 }
@@ -958,9 +958,9 @@ BTRMgr_AC_GetCurrentSettings (
             leBtrMgrAcRet = eBTRMgrFailure;
         }
 
-        BTRMGRLOG_DEBUG ("Current CBBufferReady = %p\n", pstBtrMgrAcHdl->stBtrMgrRmfAcCurSettings.cbBufferReady);
-        BTRMGRLOG_DEBUG ("Current Fifosize      = %d\n", (int)pstBtrMgrAcHdl->stBtrMgrRmfAcCurSettings.fifoSize);
-        BTRMGRLOG_DEBUG ("Current Threshold     = %d\n", (int)pstBtrMgrAcHdl->stBtrMgrRmfAcCurSettings.threshold);
+        BTRMGRLOG_INFO ("Current CBBufferReady = %p\n", pstBtrMgrAcHdl->stBtrMgrRmfAcCurSettings.cbBufferReady);
+        BTRMGRLOG_INFO ("Current Fifosize      = %d\n", (int)pstBtrMgrAcHdl->stBtrMgrRmfAcCurSettings.fifoSize);
+        BTRMGRLOG_INFO ("Current Threshold     = %d\n", (int)pstBtrMgrAcHdl->stBtrMgrRmfAcCurSettings.threshold);
 
         //TODO: Get the format capture format from RMF_AudioCapture Settings
         apstBtrMgrAcOutASettings->eBtrMgrOutAType     = eBTRMgrATypePCM;
@@ -1133,9 +1133,9 @@ BTRMgr_AC_GetCurrentSettings (
             leBtrMgrAcRet = eBTRMgrFailure;
         }
 
-        BTRMGRLOG_DEBUG ("Current CBBufferReady = %p\n", pstBtrMgrAcHdl->stBtrMgrRmfAcCurSettings.cbBufferReady);
-        BTRMGRLOG_DEBUG ("Current Fifosize      = %d\n", pstBtrMgrAcHdl->stBtrMgrRmfAcCurSettings.fifoSize);
-        BTRMGRLOG_DEBUG ("Current Threshold     = %d\n", pstBtrMgrAcHdl->stBtrMgrRmfAcCurSettings.threshold);
+        BTRMGRLOG_INFO ("Current CBBufferReady = %p\n", pstBtrMgrAcHdl->stBtrMgrRmfAcCurSettings.cbBufferReady);
+        BTRMGRLOG_INFO ("Current Fifosize      = %d\n", pstBtrMgrAcHdl->stBtrMgrRmfAcCurSettings.fifoSize);
+        BTRMGRLOG_INFO ("Current Threshold     = %d\n", pstBtrMgrAcHdl->stBtrMgrRmfAcCurSettings.threshold);
 
         //TODO: Get the format capture format from RMF_AudioCapture Settings
         apstBtrMgrAcOutASettings->eBtrMgrOutAType     = eBTRMgrATypePCM;
@@ -1408,7 +1408,7 @@ BTRMgr_AC_Start (
                 strlen(lstBtrMgrIarmAcmArgs.details.arg_output_props.output.file_path) < MAX_OUTPUT_PATH_LEN ?
                         strlen(lstBtrMgrIarmAcmArgs.details.arg_output_props.output.file_path) : MAX_OUTPUT_PATH_LEN - 1);
 
-        BTRMGRLOG_DEBUG ("IARMBUS_AUDIOCAPTUREMGR_GET_OUTPUT_PROPS : pcBtrMgrAcmSockPath = %s\n", pstBtrMgrAcHdl->pcBtrMgrAcmSockPath);
+        BTRMGRLOG_INFO ("IARMBUS_AUDIOCAPTUREMGR_GET_OUTPUT_PROPS : pcBtrMgrAcmSockPath = %s\n", pstBtrMgrAcHdl->pcBtrMgrAcmSockPath);
 
 
         MEMSET_S(&lstBtrMgrIarmAcmArgs, sizeof(iarmbus_acm_arg_t), 0, sizeof(iarmbus_acm_arg_t));
@@ -1433,7 +1433,7 @@ BTRMgr_AC_Start (
             if ((lpeBtrMgrAcmDCOp = g_malloc0(sizeof(eBTRMgrACAcmDCOp))) != NULL) {
                 *((eBTRMgrACAcmDCOp*)lpeBtrMgrAcmDCOp) = eBTRMgrACAcmDCStart;
                 g_async_queue_push(pstBtrMgrAcHdl->pBtrMgrAcmDataCapGAOpQueue, lpeBtrMgrAcmDCOp);
-                BTRMGRLOG_DEBUG ("g_async_queue_push: eBTRMgrACAcmDCStart\n");
+                BTRMGRLOG_INFO ("g_async_queue_push: eBTRMgrACAcmDCStart\n");
             }
         }
         else {
@@ -1516,7 +1516,7 @@ BTRMgr_AC_Stop (
             if ((lpeBtrMgrAcmDCOp = g_malloc0(sizeof(eBTRMgrACAcmDCOp))) != NULL) {
                 *((eBTRMgrACAcmDCOp*)lpeBtrMgrAcmDCOp) = eBTRMgrACAcmDCStop;
                 g_async_queue_push(pstBtrMgrAcHdl->pBtrMgrAcmDataCapGAOpQueue, lpeBtrMgrAcmDCOp);
-                BTRMGRLOG_DEBUG ("g_async_queue_push: eBTRMgrACAcmDCStop\n");
+                BTRMGRLOG_INFO ("g_async_queue_push: eBTRMgrACAcmDCStop\n");
             }
         }
         else {
