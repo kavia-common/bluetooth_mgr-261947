@@ -328,6 +328,7 @@ BTRMgr_PI_GetVolume (
     int deviceCount = 0;
     int pcount = 0;
     int dcount = 0;
+    int deviceFound = 0;
 
     persistent_file_content = readPersistentFile(BTRMGR_PERSISTENT_DATA_PATH);
     if(persistent_file_content == NULL) {
@@ -366,6 +367,8 @@ BTRMgr_PI_GetVolume (
                         if(cJSON_GetObjectItem(device,"DeviceId")) {
                             deviceIdStored = cJSON_GetObjectItem(device,"DeviceId")->valuestring;
                             if((strtoll(deviceIdStored,NULL,10)) == deviceID) {
+                                BTRMGRLOG_TRACE ("Device Found in peristent data \n");
+                                deviceFound = 1;
                                 cJSON *Volume = cJSON_GetObjectItem(device,"Volume");
                                 if (Volume == NULL) {
                                     BTRMGRLOG_DEBUG ("Volume param not found \n");
@@ -376,6 +379,8 @@ BTRMgr_PI_GetVolume (
                             }
                         }
                     }
+                    if (!deviceFound)
+                        return eBTRMgrFailure;
                 }
             }
         }
