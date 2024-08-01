@@ -70,7 +70,7 @@
 #define BTRMGR_PAIR_RETRY_ATTEMPTS          10
 #define BTRMGR_DEVCONN_CHECK_RETRY_ATTEMPTS 3
 #define BTRMGR_DEVCONN_PWRST_CHANGE_TIME    3
-#define BTRMGR_DEVPAIR_HANDLE_RESET_TIME    10
+#define BTRMGR_DEVPAIR_HANDLE_RESET_TIME    5
 #define BTMGR_RECONNECTION_HOLD_OFF 3
 #define BTMGR_RECONNECTION_ATTEMPTS 3
 #define BTMGR_AVDTP_SUSPEND_MAX_RETRIES 3
@@ -161,6 +161,8 @@ static BTRMgrDeviceHandle               ghBTRMgrDevHdlLastDisconnected = 0;
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlLastPaired    = 0;
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlCurStreaming  = 0;
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlStreamStartUp = 0;
+static BTRMgrDeviceHandle               ghBTRMgrDevHdlPairingInProgress = 0;
+static BTRMgrDeviceHandle               ghBTRMgrDevHdlConnInProgress = 0;
 #ifdef RDKTV_PERSIST_VOLUME_SKY
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlVolSetupInProgress = 0;
 #endif
@@ -299,6 +301,7 @@ static const char* btrMgr_GetAdapterPath (unsigned char aui8AdapterIdx);
 static inline void btrMgr_SetAgentActivated (unsigned char aui8AgentActivated);
 static inline unsigned char btrMgr_GetAgentActivated (void);
 
+void btrMgr_IncomingConnectionAuthentication(stBTRCoreDevStatusCBInfo* p_StatusCB, int *auth);
 #ifdef LE_MODE
 static void btrMgr_CheckBroadcastAvailability (void);
 #else
@@ -2696,6 +2699,7 @@ btrMgr_ConnectToDevice (
         // Indicates that the event was already emitted from DeviceStatus_Cb
         lbtriggerConnectCompleteEvt = btrMgr_IsDevConnected(ahBTRMgrDevHdl);
         lenBTRCoreDeviceType = enBTRCoreHID;
+        ghBTRMgrDevHdlConnInProgress = ahBTRMgrDevHdl;
         break;
     case BTRMGR_DEVICE_OP_TYPE_UNKNOWN:
     default:
@@ -2757,6 +2761,7 @@ btrMgr_ConnectToDevice (
                 lenBtrMgrRet = eBTRMgrFailure;
 
                 if (lenBTRCoreDeviceType == enBTRCoreHID) {
+                    ghBTRMgrDevHdlConnInProgress = 0;
                     BTRMGR_EventMessage_t lstEventMessage;
                     MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
 
@@ -2801,6 +2806,7 @@ btrMgr_ConnectToDevice (
                     btrMgr_SetDevConnected(ahBTRMgrDevHdl, 1);
                     BTRCore_newBatteryLevelDevice(ghBTRCoreHdl);
                     gIsUserInitiated = 0;
+                    ghBTRMgrDevHdlConnInProgress = 0;
                     if (lbtriggerConnectCompleteEvt) {
                         BTRMGR_EventMessage_t lstEventMessage;
                         MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
@@ -4839,6 +4845,7 @@ BTRMGR_PairDevice (
         BTRMGRLOG_DEBUG ("For HID Devices, let us use the agent\n");
 
     if(lenBTRCoreDevTy == enBTRCoreHID){
+        ghBTRMgrDevHdlPairingInProgress = ahBTRMgrDevHdl;
         bIsPS4 = btrMgr_IsPS4Gamepad(ahBTRMgrDevHdl);
     }
 
@@ -4974,7 +4981,6 @@ BTRMGR_PairDevice (
     }
 
     btrMgr_PostCheckDiscoveryStatus(aui8AdapterIdx, btrMgr_MapDeviceOpFromDeviceType( btrMgr_MapDeviceTypeFromCore(lenBTRCoreDevCl)));
-
     return lenBtrMgrResult;
 }
 
@@ -8452,6 +8458,7 @@ btrMgr_PairCompleteRstTimerCb (
 
     ghBTRMgrDevHdlLastPaired    = 0;
     gConnPairCompRstTimeOutRef  = 0;
+    ghBTRMgrDevHdlPairingInProgress = 0;
 
     return FALSE;
 }
@@ -8603,6 +8610,47 @@ btrMgr_SDStatusCb (
     return leBtrMgrSdRet;
 }
 
+void btrMgr_IncomingConnectionAuthentication(stBTRCoreDevStatusCBInfo* p_StatusCB, int *auth)
+{
+    BTRMGR_EventMessage_t lstEventMessage;
+    MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
+    lstEventMessage.m_adapterIndex = 0;
+    lstEventMessage.m_eventType    = BTRMGR_EVENT_RECEIVED_EXTERNAL_CONNECT_REQUEST;
+    lstEventMessage.m_externalDevice.m_deviceHandle = ((stBTRCoreDevStatusCBInfo*)p_StatusCB)->deviceId;
+    lstEventMessage.m_externalDevice.m_deviceType = btrMgr_MapDeviceTypeFromCore(((stBTRCoreDevStatusCBInfo*)p_StatusCB)->eDeviceClass);
+    lstEventMessage.m_externalDevice.m_isLowEnergyDevice = 0;
+    lstEventMessage.m_externalDevice.m_vendorID = 0;
+    strncpy(lstEventMessage.m_externalDevice.m_name, ((stBTRCoreDevStatusCBInfo*)p_StatusCB)->deviceName,
+            strlen(((stBTRCoreDevStatusCBInfo*)p_StatusCB)->deviceName) < BTRMGR_NAME_LEN_MAX ? strlen (((stBTRCoreDevStatusCBInfo*)p_StatusCB)->deviceName) : BTRMGR_NAME_LEN_MAX - 1);
+    strncpy(lstEventMessage.m_externalDevice.m_deviceAddress, ((stBTRCoreDevStatusCBInfo*)p_StatusCB)->deviceAddress,
+            strlen(((stBTRCoreDevStatusCBInfo*)p_StatusCB)->deviceAddress) < BTRMGR_NAME_LEN_MAX ? strlen (((stBTRCoreDevStatusCBInfo*)p_StatusCB)->deviceAddress) : BTRMGR_NAME_LEN_MAX - 1);
+
+    if (gfpcBBTRMgrEventOut) {
+        gfpcBBTRMgrEventOut(lstEventMessage);
+    }
+
+    BTRMGR_GetPairedDevices (lstEventMessage.m_adapterIndex, &gListOfPairedDevices);
+    BTRMGRLOG_INFO("Wating for the external connection response from UI for LE HID device\n");
+    unsigned int ui32sleepIdx = 40;
+    do {
+        usleep(500000);
+    } while ((gEventRespReceived == 0) && (--ui32sleepIdx));
+    if (gEventRespReceived == 0) {
+        BTRMGRLOG_INFO("External connection response not received from UI for LE HID device, So rejecting the incoming connection\n");
+        *auth = 0;
+    } else {
+        *auth = gAcceptConnection;
+        if (gAcceptConnection) {
+            BTRMGRLOG_INFO ("Incoming Connection accepted for LE HID device based on the response from UI\n");
+        } else {
+            BTRMGRLOG_INFO ("Incoming Connection rejected for LE HID device based on the response from UI, So disconnecting it\n");
+            if (BTRCore_DisconnectDevice(ghBTRCoreHdl, p_StatusCB->deviceId, enBTRCoreHID) == enBTRCoreSuccess) {
+                BTRMGRLOG_INFO("Disconnected an LE HID device successfully\n");
+            }
+        }
+    gEventRespReceived = 0;
+    }
+}
 
 static enBTRCoreRet
 btrMgr_DeviceStatusCb (
@@ -8724,7 +8772,14 @@ btrMgr_DeviceStatusCb (
                     }
                     else if ((lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID) ||
                              (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID_GAMEPAD)) {
-                        lstEventMessage.m_pairedDevice.m_deviceType = BTRMGR_DEVICE_TYPE_HID ;
+                        BTRMGRLOG_DEBUG("HID Device Found ui16DevAppearanceBleSpec - %d \n",p_StatusCB->ui16DevAppearanceBleSpec);
+                        if (p_StatusCB->ui16DevAppearanceBleSpec == BTRMGR_HID_GAMEPAD_LE_APPEARANCE && enBTRCoreDevStLost == p_StatusCB->eDevicePrevState) {
+                            int auth = 0;
+                            btrMgr_IncomingConnectionAuthentication(p_StatusCB,&auth);
+                            if (!auth)
+                                break;
+                        }
+                        lstEventMessage.m_pairedDevice.m_deviceType = BTRMGR_DEVICE_TYPE_HID;
                         btrMgr_SetDevConnected(lstEventMessage.m_pairedDevice.m_deviceHandle, 1);
                         BTRCore_newBatteryLevelDevice(ghBTRCoreHdl);
                     }
@@ -8751,6 +8806,10 @@ btrMgr_DeviceStatusCb (
 #ifndef LE_MODE
                 }
 #endif
+            }
+            else if(enBTRCoreDevStDisconnecting == p_StatusCB->eDevicePrevState && enBTRCoreDevStConnected == p_StatusCB->eDeviceCurrState && p_StatusCB->eDeviceType == enBTRCoreHID && p_StatusCB->ui16DevAppearanceBleSpec == BTRMGR_HID_GAMEPAD_LE_APPEARANCE) {
+               BTRMGRLOG_INFO("Disconnect Process is going on for this HID device, So not required to post connection completion event ...\n");
+               break;
             }
             else if (enBTRCoreDevStInitialized != p_StatusCB->eDevicePrevState && p_StatusCB->deviceId != ghBTRMgrDevHdlLastDisconnected) {
                 btrMgr_MapDevstatusInfoToEventInfo ((void*)p_StatusCB, &lstEventMessage, BTRMGR_EVENT_DEVICE_CONNECTION_COMPLETE);
@@ -9545,38 +9604,51 @@ btrMgr_ConnectionInAuthenticationCb (
             ((BTRMGR_XBOX_ELITE_VENDOR_ID == MVendorId && BTRMGR_XBOX_ELITE_PRODUCT_ID == ui32MProductId) ||
             (BTRMGR_XBOX_GAMESIR_VENDOR_ID == MVendorId && BTRMGR_XBOX_GAMESIR_PRODUCT_ID == ui32MProductId) ||
             (BTRMGR_NINTENDO_GAMESIR_VENDOR_ID == MVendorId && BTRMGR_NINTENDO_GAMESIR_PRODUCT_ID == ui32MProductId)))) {
-            BTRMGR_EventMessage_t lstEventMessage;
 
-            MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
-            btrMgr_MapDevstatusInfoToEventInfo ((void*)apstConnCbInfo, &lstEventMessage, BTRMGR_EVENT_RECEIVED_EXTERNAL_CONNECT_REQUEST);
+            if (apstConnCbInfo->stKnownDevice.tDeviceId != ghBTRMgrDevHdlPairingInProgress &&
+                apstConnCbInfo->stKnownDevice.tDeviceId != ghBTRMgrDevHdlConnInProgress) {
+                BTRMGR_EventMessage_t lstEventMessage;
+                MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
+                btrMgr_MapDevstatusInfoToEventInfo ((void*)apstConnCbInfo, &lstEventMessage, BTRMGR_EVENT_RECEIVED_EXTERNAL_CONNECT_REQUEST);
 
-            //TODO: Check if XRE wants to bring up a Pop-up or Respond
-            if (gfpcBBTRMgrEventOut) {
-                gfpcBBTRMgrEventOut(lstEventMessage);     /* Post a callback */
-            }
-
-
-            {   /* Max 2 sec timeout - Polled at 50ms second interval */
-                unsigned int ui32sleepIdx = 40;
-
-                do {
-                    usleep(50000);
-                } while ((gEventRespReceived == 0) && (--ui32sleepIdx));
-
-
-                if (gEventRespReceived == 0)
-                    *api32ConnInAuthResp = 1;
-                else
-                    *api32ConnInAuthResp = gAcceptConnection;
-
-                /* Updating this flag here to allow posting the out of range event since the HID device
-                 * is getting autoconnected after disconnect when it has been powered ON.
-                 */
-                if (*api32ConnInAuthResp == 1) {
-                    gIsUserInitiated = 0;
+                //TODO: Check if XRE wants to bring up a Pop-up or Respond
+                if (gfpcBBTRMgrEventOut) {
+                    gfpcBBTRMgrEventOut(lstEventMessage);     /* Post a callback */
                 }
 
-                gEventRespReceived = 0;
+                BTRMGRLOG_INFO ("Wating for the external connection response from UI for HID device\n");
+                {   /* Max 2 sec timeout - Polled at 50ms second interval */
+                    unsigned int ui32sleepIdx = 40;
+
+                    do {
+                        usleep(50000);
+                    } while ((gEventRespReceived == 0) && (--ui32sleepIdx));
+
+
+                    if (gEventRespReceived == 0) {
+                        BTRMGRLOG_INFO ("External connection response not received from UI for HID device, So rejecting the incoming connection\n");
+                        *api32ConnInAuthResp = 0;
+                    } else {
+                        *api32ConnInAuthResp = gAcceptConnection;
+                        if (gAcceptConnection) {
+                            BTRMGRLOG_INFO ("Incoming Connection accepted for HID device based on the response from UI\n");
+                        } else {
+                            BTRMGRLOG_INFO ("Incoming Connection rejected for HID device based on the response from UI\n");
+                        }
+                    }
+
+                    /* Updating this flag here to allow posting the out of range event since the HID device
+                     * is getting autoconnected after disconnect when it has been powered ON.
+                     */
+                    if (*api32ConnInAuthResp == 1) {
+                        gIsUserInitiated = 0;
+                    }
+
+                    gEventRespReceived = 0;
+                }
+            } else {
+                BTRMGRLOG_INFO ("Pairing or Connection in progress, so accepting the incoming connection from external HID device ...\n");
+                *api32ConnInAuthResp = 1;
             }
 
             if ((BTRMGR_XBOX_ELITE_VENDOR_ID == MVendorId) && (BTRMGR_XBOX_ELITE_PRODUCT_ID == ui32MProductId)) {
