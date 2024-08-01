@@ -6672,7 +6672,287 @@ btrMgr_MediaControl (
     return lenBtrMgrRet;
 }
 
+BTRMGR_Result_t
+BTRMGR_GetDataPathAndConfigurationForStreamOut(
+    unsigned char             aui8AdapterIdx,
+    BTRMgrDeviceHandle        ahBTRMgrDevHdl,
+    int*                      pi32dataPath,
+    int*                      pi32Readmtu,
+    int*                      pi32Writemtu,
+    unsigned int*             pi32Delay,
+    BTRMGR_MediaStreamInfo_t* pstBtrMgrDevStreamInfo
+)
+{
+    stBTRCoreDevMediaInfo pstDevMediaInfo;
+    if (!ghBTRCoreHdl) {
+        BTRMGRLOG_ERROR ("BTRCore is not Inited\n");
+        return BTRMGR_RESULT_INIT_FAILED;
+    }
 
+    if (aui8AdapterIdx > btrMgr_GetAdapterCnt()) {
+        BTRMGRLOG_ERROR ("Input is invalid\n");
+        return BTRMGR_RESULT_INVALID_INPUT;
+    }
+    if (!pi32dataPath || !pi32Readmtu || !pi32Writemtu || !pi32Delay || !pstBtrMgrDevStreamInfo)
+    {
+        BTRMGRLOG_ERROR ("Input is invalid\n");
+        return BTRMGR_RESULT_INVALID_INPUT;
+    }
+    pstDevMediaInfo.eBtrCoreDevMType = eBTRCoreDevMediaTypeUnknown;
+    pstDevMediaInfo.pstBtrCoreDevMCodecInfo = (void*) &pstBtrMgrDevStreamInfo->m_sbcInfo; //sbc info is largest in union, use for memory address
+
+    if(BTRCore_GetDeviceMediaInfo(ghBTRCoreHdl, ahBTRMgrDevHdl, enBTRCoreSpeakers, &pstDevMediaInfo) != enBTRCoreSuccess)
+    {
+        BTRMGRLOG_ERROR("Could not get audio configuration\n");
+        return BTRMGR_RESULT_GENERIC_FAILURE;
+    }
+    pstBtrMgrDevStreamInfo->m_codec = (eBTRMGRDevMediaType_t) pstDevMediaInfo.eBtrCoreDevMType;
+
+    if (BTRCore_AcquireDeviceDataPath(ghBTRCoreHdl, ahBTRMgrDevHdl, enBTRCoreSpeakers, pi32dataPath, pi32Readmtu, pi32Writemtu, pi32Delay) != enBTRCoreSuccess)
+    {
+        BTRMGRLOG_ERROR("Failed to acquire data path\n");
+        return BTRMGR_RESULT_GENERIC_FAILURE;
+    }
+    return BTRMGR_RESULT_SUCCESS;
+}
+
+BTRMGR_Result_t
+BTRMGR_ReleaseDataPathForStreamOut(
+    unsigned char            aui8AdapterIdx,
+    BTRMgrDeviceHandle       ahBTRMgrDevHdl
+)
+{
+
+    if (!ghBTRCoreHdl) {
+        BTRMGRLOG_ERROR ("BTRCore is not Inited\n");
+        return BTRMGR_RESULT_INIT_FAILED;
+    }
+
+    if (aui8AdapterIdx > btrMgr_GetAdapterCnt()) {
+        BTRMGRLOG_ERROR ("Input is invalid\n");
+        return BTRMGR_RESULT_INVALID_INPUT;
+    }
+    if (BTRCore_ReleaseDeviceDataPath(ghBTRCoreHdl,ahBTRMgrDevHdl, enBTRCoreSpeakers) != enBTRCoreSuccess)
+    {
+        BTRMGRLOG_ERROR("Failed to release data path\n");
+        return BTRMGR_RESULT_GENERIC_FAILURE;
+    }
+    return BTRMGR_RESULT_SUCCESS;
+}
+
+BTRMGR_Result_t
+BTRMGR_StartSendingAudioFromFile(
+    unsigned char             aui8AdapterIdx,
+    BTRMgrDeviceHandle        ahBTRMgrDevHdl,
+    BTRMGR_MediaStreamInfo_t* pstMediaAudioOutInfo,
+    BTRMGR_MediaStreamInfo_t* pstMediaAudioInInfo,
+    int                       i32OutFd,
+    int                       outMTUSize, 
+    unsigned int              outDevDelay,
+    char *                    pcAudioInputFilePath
+)
+{
+    stBTRMgrOutASettings    lstBtrMgrAcOutASettings;
+    stBTRMgrInASettings     lstBtrMgrSoInASettings;
+    stBTRMgrOutASettings    lstBtrMgrSoOutASettings;
+    eBTRMgrRet              lenBtrMgrRet = eBTRMgrSuccess;
+    int                     inBytesToEncode = 3072; // Corresponds to MTU size of 895
+    unsigned char           ui8FlushTimeoutMs = 0;
+
+    if ((ghBTRMgrDevHdlCurStreaming != 0) || (outMTUSize == 0) || !pstMediaAudioOutInfo || !pstMediaAudioInInfo || !pcAudioInputFilePath || i32OutFd < 0) {
+        return BTRMGR_RESULT_INVALID_INPUT;
+    }
+    if (pstMediaAudioInInfo->m_codec != BTRMGR_DEV_MEDIA_TYPE_PCM)
+    {
+        BTRMGRLOG_ERROR("Input type must be PCM\n");
+        return BTRMGR_RESULT_INVALID_INPUT;
+    }
+    if (pstMediaAudioOutInfo->m_codec != BTRMGR_DEV_MEDIA_TYPE_SBC)
+    {
+        BTRMGRLOG_ERROR("Output type must be SBC\n");
+        return BTRMGR_RESULT_INVALID_INPUT;
+    }
+    stBTRMgrPCMInfo       lstBtrMgrPcmInfo;
+    stBTRMgrSBCInfo       lstBtrMgrSbcInfo;
+    
+    /* Reset the buffer */
+    MEMSET_S(&gstBTRMgrStreamingInfo, sizeof(gstBTRMgrStreamingInfo), 0, sizeof(gstBTRMgrStreamingInfo));
+
+    MEMSET_S(&lstBtrMgrAcOutASettings,sizeof(lstBtrMgrAcOutASettings), 0, sizeof(lstBtrMgrAcOutASettings));
+    MEMSET_S(&lstBtrMgrSoInASettings, sizeof(lstBtrMgrSoInASettings),  0, sizeof(lstBtrMgrSoInASettings));
+    MEMSET_S(&lstBtrMgrSoOutASettings,sizeof(lstBtrMgrSoOutASettings), 0, sizeof(lstBtrMgrSoOutASettings));
+
+    /* Init StreamOut module - Create Pipeline */
+    if ((lenBtrMgrRet = BTRMgr_SO_Init(&gstBTRMgrStreamingInfo.hBTRMgrSoHdl, btrMgr_SOStatusCb, &gstBTRMgrStreamingInfo)) != eBTRMgrSuccess) {
+        BTRMGRLOG_ERROR ("BTRMgr_SO_Init FAILED\n");
+        return BTRMGR_RESULT_INIT_FAILED;
+    }
+
+    if ((lenBtrMgrRet = BTRMgr_AC_TestInit(&gstBTRMgrStreamingInfo.hBTRMgrAcHdl, gDebugModeEnabled, pcAudioInputFilePath)) != eBTRMgrSuccess) {
+        BTRMGRLOG_ERROR ("BTRMgr_AC_Init FAILED\n");
+        return BTRMGR_RESULT_GENERIC_FAILURE;
+    }
+
+    gstBTRMgrStreamingInfo.bitsPerSample = 16;
+    gstBTRMgrStreamingInfo.samplerate = 48000;
+    gstBTRMgrStreamingInfo.channels = 2;
+
+    lstBtrMgrPcmInfo.eBtrMgrAChan = (eBTRMgrAChan) pstMediaAudioInInfo->m_pcmInfo.m_channelMode;
+    switch(pstMediaAudioInInfo->m_pcmInfo.m_format)
+    {
+        case 8:
+            lstBtrMgrPcmInfo.eBtrMgrSFmt = eBTRMgrSFmt8bit;
+            break;
+        case 16:
+            lstBtrMgrPcmInfo.eBtrMgrSFmt = eBTRMgrSFmt16bit;
+            break;
+        case 24:
+            lstBtrMgrPcmInfo.eBtrMgrSFmt = eBTRMgrSFmt24bit;
+            break;
+        case 32:
+            lstBtrMgrPcmInfo.eBtrMgrSFmt = eBTRMgrSFmt32bit;
+            break;
+        default:
+            lstBtrMgrPcmInfo.eBtrMgrSFmt = eBTRMgrSFmtUnknown;
+            break;
+    }
+    switch(pstMediaAudioInInfo->m_pcmInfo.m_freq)
+    {
+        case 8000:
+            lstBtrMgrPcmInfo.eBtrMgrSFreq = eBTRMgrSFreq8K;
+            break;
+        case 16000:
+            lstBtrMgrPcmInfo.eBtrMgrSFreq = eBTRMgrSFreq16K;
+            break;
+        case 32000:
+            lstBtrMgrPcmInfo.eBtrMgrSFreq = eBTRMgrSFreq32K;
+            break;
+        case 44100:
+            lstBtrMgrPcmInfo.eBtrMgrSFreq = eBTRMgrSFreq44_1K;
+            break;
+        case 48000:
+            lstBtrMgrPcmInfo.eBtrMgrSFreq = eBTRMgrSFreq48K;
+            break;
+        default:
+            lstBtrMgrPcmInfo.eBtrMgrSFreq = eBTRMgrSFreqUnknown;
+            break;
+    }
+    
+    lstBtrMgrPcmInfo.eBtrMgrSFreq = (eBTRMgrSFreq) pstMediaAudioInInfo->m_pcmInfo.m_freq;
+    lstBtrMgrSoInASettings.eBtrMgrInAType = eBTRMgrATypePCM;
+    lstBtrMgrSoInASettings.pstBtrMgrInCodecInfo = &lstBtrMgrPcmInfo;
+    
+    switch(pstMediaAudioOutInfo->m_sbcInfo.m_freq)
+    {
+        case 8000:
+            lstBtrMgrSbcInfo.eBtrMgrSbcSFreq = eBTRMgrSFreq8K;
+            break;
+        case 16000:
+            lstBtrMgrSbcInfo.eBtrMgrSbcSFreq = eBTRMgrSFreq16K;
+            break;
+        case 32000:
+            lstBtrMgrSbcInfo.eBtrMgrSbcSFreq = eBTRMgrSFreq32K;
+            break;
+        case 44100:
+            lstBtrMgrSbcInfo.eBtrMgrSbcSFreq = eBTRMgrSFreq44_1K;
+            break;
+        case 48000:
+            lstBtrMgrSbcInfo.eBtrMgrSbcSFreq = eBTRMgrSFreq48K;
+            break;
+        default:
+            lstBtrMgrSbcInfo.eBtrMgrSbcSFreq = eBTRMgrSFreqUnknown;
+            break;
+    }
+
+    lstBtrMgrSbcInfo.eBtrMgrSbcAChan = (eBTRMgrAChan) pstMediaAudioOutInfo->m_sbcInfo.m_channelMode;
+    lstBtrMgrSbcInfo.ui8SbcAllocMethod = pstMediaAudioOutInfo->m_sbcInfo.m_allocMethod;
+    lstBtrMgrSbcInfo.ui8SbcSubbands = pstMediaAudioOutInfo->m_sbcInfo.m_subbands;
+    lstBtrMgrSbcInfo.ui8SbcBlockLength = pstMediaAudioOutInfo->m_sbcInfo.m_blockLength;
+    lstBtrMgrSbcInfo.ui8SbcMinBitpool = pstMediaAudioOutInfo->m_sbcInfo.m_minBitpool;
+    lstBtrMgrSbcInfo.ui8SbcMaxBitpool = pstMediaAudioOutInfo->m_sbcInfo.m_maxBitpool;
+    lstBtrMgrSbcInfo.ui16SbcFrameLen = pstMediaAudioOutInfo->m_sbcInfo.m_frameLen;
+    lstBtrMgrSbcInfo.ui16SbcBitrate = pstMediaAudioOutInfo->m_sbcInfo.m_bitrate;
+
+    lstBtrMgrSoOutASettings.eBtrMgrOutAType = eBTRMgrATypeSBC;
+    lstBtrMgrSoOutASettings.pstBtrMgrOutCodecInfo = &lstBtrMgrSbcInfo;
+
+    lstBtrMgrSoOutASettings.i32BtrMgrDevFd      = i32OutFd;
+    lstBtrMgrSoOutASettings.i32BtrMgrDevMtu     = outMTUSize;
+    lstBtrMgrSoOutASettings.ui32BtrMgrDevDelay  = outDevDelay;
+
+    if ((lenBtrMgrRet = BTRMgr_SO_GetEstimatedInABufSize(gstBTRMgrStreamingInfo.hBTRMgrSoHdl, &lstBtrMgrSoInASettings, &lstBtrMgrSoOutASettings)) != eBTRMgrSuccess) {
+        BTRMGRLOG_ERROR ("BTRMgr_SO_GetEstimatedInABufSize FAILED\n");
+        lstBtrMgrSoInASettings.i32BtrMgrInBufMaxSize = inBytesToEncode;
+    }
+    else {
+        gstBTRMgrStreamingInfo.i32BytesToEncode = lstBtrMgrSoInASettings.i32BtrMgrInBufMaxSize;
+    }
+     if ((lenBtrMgrRet = BTRMgr_SO_Start(gstBTRMgrStreamingInfo.hBTRMgrSoHdl, &lstBtrMgrSoInASettings, &lstBtrMgrSoOutASettings)) != eBTRMgrSuccess) {
+        BTRMGRLOG_ERROR ("BTRMgr_SO_Start FAILED\n");
+    }
+
+    if (lenBtrMgrRet == eBTRMgrSuccess) {
+        lstBtrMgrAcOutASettings.i32BtrMgrOutBufMaxSize = lstBtrMgrSoInASettings.i32BtrMgrInBufMaxSize;
+        lstBtrMgrAcOutASettings.ui32BtrMgrDevDelay = outDevDelay;
+
+        if ((lenBtrMgrRet = BTRMgr_AC_TestStart(gstBTRMgrStreamingInfo.hBTRMgrAcHdl,
+                                            &lstBtrMgrAcOutASettings,
+                                            btrMgr_ACDataReadyCb,
+                                            btrMgr_ACStatusCb,
+                                            &gstBTRMgrStreamingInfo)) != eBTRMgrSuccess) {
+            BTRMGRLOG_ERROR ("BTRMgr_AC_Start FAILED\n");
+        }
+    }
+    if(lenBtrMgrRet == eBTRMgrSuccess)
+    {
+        ghBTRMgrDevHdlCurStreaming = ahBTRMgrDevHdl;
+        BTRMGRLOG_INFO ("Setting flush timeout\n");
+        ui8FlushTimeoutMs = (outMTUSize >= BTMGR_LARGE_MTU_THRESHOLD) ? BTMGR_FLUSH_TIMEOUT_LARGE_MTU_INTERVAL_MS : BTMGR_FLUSH_TIMEOUT_INTERVAL_MS;
+                        if (BTRCore_SetDeviceDataAckTimeout(ghBTRCoreHdl, ui8FlushTimeoutMs) != enBTRCoreSuccess) {
+                            BTRMGRLOG_WARN ("Failed to set timeout for Audio drop. EXPECT AV SYNC ISSUES!\n");
+                        }
+    }
+    return BTRMGR_RESULT_SUCCESS;
+}
+BTRMGR_Result_t
+BTRMGR_StopSendingAudioFromFile (
+    void
+) {
+    eBTRMgrRet  lenBtrMgrRet = eBTRMgrSuccess;
+
+    if (ghBTRMgrDevHdlCurStreaming == 0) {
+        return BTRMGR_RESULT_INVALID_INPUT;
+    }
+
+    BTRMGRLOG_INFO("Stopping streaming from file\n");
+    if ((lenBtrMgrRet = BTRMgr_AC_TestStop(gstBTRMgrStreamingInfo.hBTRMgrAcHdl)) != eBTRMgrSuccess) {
+        BTRMGRLOG_ERROR ("BTRMgr_AC_Stop FAILED\n");
+    }
+
+    if ((lenBtrMgrRet = BTRMgr_SO_SendEOS(gstBTRMgrStreamingInfo.hBTRMgrSoHdl)) != eBTRMgrSuccess) {
+        BTRMGRLOG_ERROR ("BTRMgr_SO_SendEOS FAILED\n");
+    }
+
+    if ((lenBtrMgrRet = BTRMgr_SO_Stop(gstBTRMgrStreamingInfo.hBTRMgrSoHdl)) != eBTRMgrSuccess) {
+        BTRMGRLOG_ERROR ("BTRMgr_SO_Stop FAILED\n");
+    }
+
+    if ((lenBtrMgrRet = BTRMgr_AC_TestDeInit(gstBTRMgrStreamingInfo.hBTRMgrAcHdl)) != eBTRMgrSuccess) {
+        BTRMGRLOG_ERROR ("BTRMgr_AC_DeInit FAILED\n");
+    }
+
+    if ((lenBtrMgrRet = BTRMgr_SO_DeInit(gstBTRMgrStreamingInfo.hBTRMgrSoHdl)) != eBTRMgrSuccess) {
+        BTRMGRLOG_ERROR ("BTRMgr_SO_DeInit FAILED\n");
+    }
+
+    gstBTRMgrStreamingInfo.hBTRMgrAcHdl = NULL;
+    gstBTRMgrStreamingInfo.hBTRMgrSoHdl = NULL;
+    ghBTRMgrDevHdlCurStreaming = 0;
+    if (lenBtrMgrRet == eBTRMgrSuccess)
+        return BTRMGR_RESULT_SUCCESS;
+    else
+        return BTRMGR_RESULT_GENERIC_FAILURE;
+}
 BTRMGR_Result_t
 BTRMGR_GetDeviceVolumeMute (
     unsigned char                aui8AdapterIdx,

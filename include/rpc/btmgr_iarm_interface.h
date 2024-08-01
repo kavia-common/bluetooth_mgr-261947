@@ -68,6 +68,10 @@
 #define BTRMGR_IARM_METHOD_MEDIA_CONTROL                             "MediaControl"
 #define BTRMGR_IARM_METHOD_SET_DEVICE_VOLUME_MUTE_INFO               "SetDeviceVolumeMuteInfo"
 #define BTRMGR_IARM_METHOD_GET_DEVICE_VOLUME_MUTE_INFO               "GetDeviceVolumeMuteInfo"
+#define BTRMGR_IARM_METHOD_GET_DEVICE_DATA_PATH_CONF_INFO            "GetDeviceDataPathConfInfo"
+#define BTRMGR_IARM_METHOD_RELEASE_DATA_PATH                         "ReleaseDeviceDataPath"
+#define BTRMGR_IARM_METHOD_START_STREAMING_AUDIO_FROM_FILE           "StartStreamingAudioFromFile"
+#define BTRMGR_IARM_METHOD_STOP_STREAMING_AUDIO_FROM_FILE            "StopStreamingAudioFromFile"
 #define BTRMGR_IARM_METHOD_SET_DEVICE_DELAY_INFO                     "SetDeviceDelayInfo"
 #define BTRMGR_IARM_METHOD_GET_DEVICE_DELAY_INFO                     "GetDeviceDelayInfo"
 #define BTRMGR_IARM_METHOD_GET_MEDIA_TRACK_INFO                      "GetMediaTrackInfo"
@@ -240,6 +244,31 @@ typedef struct _BTRMGR_IARMDeviceVolumeMute_t {
     unsigned char m_volume;
     unsigned char m_mute;
 } BTRMGR_IARMDeviceVolumeMute_t;
+
+typedef struct __BTRMGR_IARMDeviceStreamingConfig_t {
+    unsigned char            m_adapterIndex;
+    BTRMgrDeviceHandle       m_deviceHandle;
+    int                      m_pi32dataPath;
+    int                      m_pi32Readmtu;
+    int                      m_pi32Writemtu;
+    unsigned int             m_pi32Delay;
+    BTRMGR_MediaStreamInfo_t m_pstCodecInformation;
+} BTRMGR_IARMDeviceStreamingConfig_t;
+
+typedef struct __BTRMGR_IARMDeviceFileStreamingConfig_t {
+    unsigned char            m_adapterIndex;
+    BTRMgrDeviceHandle       m_deviceHandle;
+    BTRMGR_MediaStreamInfo_t m_audioConfigOut;
+    BTRMGR_MediaStreamInfo_t m_audioConfigIn;
+    int                      m_outputFd;
+    int                      m_outMtu;
+    unsigned int             m_outDevDelay;
+    char                     m_filePath[BTRMGR_MAX_STR_LEN];
+} BTRMGR_IARMDeviceFileStreamingConfig_t;
+typedef struct __BTRMGR_IARMDeviceStreamingRelease_t {
+    unsigned char            m_adapterIndex;
+    BTRMgrDeviceHandle       m_deviceHandle;
+} BTRMGR_IARMDeviceStreamingRelease_t;
 
 typedef struct _BTRMGR_IARMDeviceDelay_t {
     unsigned char m_adapterIndex;

@@ -713,7 +713,9 @@ BTRMgr_SO_GstStart (
     if (BTRMgr_SO_GstCalculateDelayNeeded(pstBtrMgrSoGst, ai32BTDevDelay, &delay_comp_ms) == eBTRMgrSOGstSuccess)
     {
         BTRMGRLOG_ERROR ("Setting delay compensation to %d ms\n", delay_comp_ms);
+#ifndef BUILD_FOR_PI
         g_object_set (delay, "min-threshold-time", delay_comp_ms * 1000000, NULL);
+#endif
     }
 
     gst_caps_unref(audEncSrcCaps);

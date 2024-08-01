@@ -1423,6 +1423,125 @@ BTRMGR_MediaControl (
     return rc;
 }
 
+BTRMGR_Result_t
+BTRMGR_GetDataPathAndConfigurationForStreamOut(
+    unsigned char             aui8AdapterIdx,
+    BTRMgrDeviceHandle        ahBTRMgrDevHdl,
+    int*                      pi32dataPath,
+    int*                      pi32Readmtu,
+    int*                      pi32Writemtu,
+    unsigned int*             pi32Delay,
+    BTRMGR_MediaStreamInfo_t *pstBtrMgrDevStreamInfo
+) {
+    BTRMGR_Result_t rc = BTRMGR_RESULT_SUCCESS;
+    IARM_Result_t retCode = IARM_RESULT_SUCCESS;
+    BTRMGR_IARMDeviceStreamingConfig_t devStreamConf;
+
+    if (BTRMGR_ADAPTER_COUNT_MAX < aui8AdapterIdx 
+        || NULL == pstBtrMgrDevStreamInfo 
+        || NULL == pi32Delay || pi32Writemtu == NULL 
+        || pi32Readmtu == NULL || pi32dataPath == NULL ) 
+    {
+        rc = BTRMGR_RESULT_INVALID_INPUT;
+        BTRMGRLOG_ERROR ("Input is invalid\n");
+        return rc;
+    }
+
+    devStreamConf.m_adapterIndex = aui8AdapterIdx;
+    devStreamConf.m_deviceHandle = ahBTRMgrDevHdl;
+    retCode = IARM_Bus_Call_with_IPCTimeout(IARM_BUS_BTRMGR_NAME, BTRMGR_IARM_METHOD_GET_DEVICE_DATA_PATH_CONF_INFO, (void*)&devStreamConf, sizeof(BTRMGR_IARMDeviceStreamingConfig_t), BTRMGR_IARM_METHOD_CALL_TIMEOUT_DEFAULT_MS);
+    
+    if (retCode == IARM_RESULT_SUCCESS)
+    {
+        *pi32dataPath = devStreamConf.m_pi32dataPath;
+        *pi32Delay = devStreamConf.m_pi32Delay;
+        *pi32Writemtu = devStreamConf.m_pi32Writemtu;
+        *pi32Readmtu = devStreamConf.m_pi32Readmtu;
+        MEMCPY_S(pstBtrMgrDevStreamInfo, sizeof(BTRMGR_MediaStreamInfo_t), &devStreamConf.m_pstCodecInformation, sizeof(BTRMGR_MediaStreamInfo_t));
+        return BTRMGR_RESULT_SUCCESS;
+    }
+    else
+        return BTRMGR_RESULT_GENERIC_FAILURE;
+}
+
+BTRMGR_Result_t
+BTRMGR_ReleaseDataPathForStreamOut(
+    unsigned char            aui8AdapterIdx,
+    BTRMgrDeviceHandle       ahBTRMgrDevHdl
+) {
+    BTRMGR_Result_t rc = BTRMGR_RESULT_SUCCESS;
+    IARM_Result_t retCode = IARM_RESULT_SUCCESS;
+    BTRMGR_IARMDeviceStreamingRelease_t devRelease;
+
+    if (BTRMGR_ADAPTER_COUNT_MAX < aui8AdapterIdx) 
+    {
+        rc = BTRMGR_RESULT_INVALID_INPUT;
+        BTRMGRLOG_ERROR ("Input is invalid\n");
+        return rc;
+    }
+
+
+    devRelease.m_adapterIndex = aui8AdapterIdx;
+    devRelease.m_deviceHandle = ahBTRMgrDevHdl;
+    retCode = IARM_Bus_Call_with_IPCTimeout(IARM_BUS_BTRMGR_NAME, BTRMGR_IARM_METHOD_RELEASE_DATA_PATH, (void*)&devRelease, sizeof(BTRMGR_IARMDeviceStreamingRelease_t), BTRMGR_IARM_METHOD_CALL_TIMEOUT_DEFAULT_MS);
+    
+    if (retCode == IARM_RESULT_SUCCESS)
+        return BTRMGR_RESULT_SUCCESS;
+    else
+        return BTRMGR_RESULT_GENERIC_FAILURE;
+}
+
+BTRMGR_Result_t
+BTRMGR_StartSendingAudioFromFile(
+    unsigned char             aui8AdapterIdx,
+    BTRMgrDeviceHandle        ahBTRMgrDevHdl,
+    BTRMGR_MediaStreamInfo_t* pstMediaAudioOutInfo,
+    BTRMGR_MediaStreamInfo_t* pstMediaAudioInInfo,
+    int                       i32OutFd,
+    int                       outMTUSize, 
+    unsigned int              outDevDelay,
+    char *                    pcAudioInputFilePath
+)
+{
+    BTRMGR_Result_t rc = BTRMGR_RESULT_SUCCESS;
+    IARM_Result_t retCode = IARM_RESULT_SUCCESS;
+    BTRMGR_IARMDeviceFileStreamingConfig_t fileStreamingOutConf;
+
+    if (BTRMGR_ADAPTER_COUNT_MAX < aui8AdapterIdx || !pstMediaAudioOutInfo || !pstMediaAudioInInfo || !pcAudioInputFilePath) 
+    {
+        rc = BTRMGR_RESULT_INVALID_INPUT;
+        BTRMGRLOG_ERROR ("Input is invalid\n");
+        return rc;
+    }
+    fileStreamingOutConf.m_adapterIndex = aui8AdapterIdx;
+    fileStreamingOutConf.m_deviceHandle = ahBTRMgrDevHdl;
+    fileStreamingOutConf.m_outputFd = i32OutFd;
+    fileStreamingOutConf.m_outMtu = outMTUSize;
+    fileStreamingOutConf.m_outDevDelay = outDevDelay;
+    MEMCPY_S(&fileStreamingOutConf.m_audioConfigOut, sizeof(BTRMGR_MediaStreamInfo_t), pstMediaAudioOutInfo, sizeof(BTRMGR_MediaStreamInfo_t));
+    MEMCPY_S(&fileStreamingOutConf.m_audioConfigIn, sizeof(BTRMGR_MediaStreamInfo_t), pstMediaAudioInInfo, sizeof(BTRMGR_MediaStreamInfo_t));
+    strncpy(fileStreamingOutConf.m_filePath, pcAudioInputFilePath, BTRMGR_MAX_STR_LEN);
+
+    retCode = IARM_Bus_Call_with_IPCTimeout(IARM_BUS_BTRMGR_NAME, BTRMGR_IARM_METHOD_START_STREAMING_AUDIO_FROM_FILE, (void*)&fileStreamingOutConf, sizeof(BTRMGR_IARMDeviceFileStreamingConfig_t), BTRMGR_IARM_METHOD_CALL_TIMEOUT_DEFAULT_MS);
+    if (retCode == IARM_RESULT_SUCCESS)
+        return BTRMGR_RESULT_SUCCESS;
+    else
+        return BTRMGR_RESULT_GENERIC_FAILURE;
+}
+
+BTRMGR_Result_t
+BTRMGR_StopSendingAudioFromFile (
+    void
+)
+{
+    IARM_Result_t retCode = IARM_RESULT_SUCCESS;
+
+    retCode = IARM_Bus_Call_with_IPCTimeout(IARM_BUS_BTRMGR_NAME, BTRMGR_IARM_METHOD_STOP_STREAMING_AUDIO_FROM_FILE, NULL, 0, BTRMGR_IARM_METHOD_CALL_TIMEOUT_DEFAULT_MS);
+    if (retCode == IARM_RESULT_SUCCESS)
+        return BTRMGR_RESULT_SUCCESS;
+    else
+        return BTRMGR_RESULT_GENERIC_FAILURE;
+}
 
 BTRMGR_Result_t
 BTRMGR_GetDeviceVolumeMute (

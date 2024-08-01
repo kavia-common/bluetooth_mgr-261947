@@ -35,12 +35,13 @@
 #include <time.h>
 
 #if defined(USE_ACM)
-#include <unistd.h>
-#include <fcntl.h>
-#include <sys/socket.h>
-#include <sys/un.h>
 #include <errno.h>
 #endif
+#include <sys/un.h>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <fcntl.h>
+
 
 /* Ext lib Headers */
 #include <glib.h>
@@ -76,7 +77,7 @@ int b_rdk_logger_enabled = 0;
 #endif
 
 #define COMMAND_STRING_SIZE 128
-
+#define FILE_INPUT_PATH_MAX 32
 #if defined(BUILD_SKY)
 #define TV_CUSTOM_DELAY_COMP 1
 #endif
@@ -94,6 +95,15 @@ typedef enum _eBTRMgrACAcmDCOp {
     eBTRMgrACAcmDCUnknown
 } eBTRMgrACAcmDCOp;
 #endif
+
+typedef enum _eBTRMgrACTestDCOp {
+    eBTRMgrACTestDCStart,
+    eBTRMgrACTestDCStop,
+    eBTRMgrACTestDCResume,
+    eBTRMgrACTestDCPause,
+    eBTRMgrACTestDCExit,
+    eBTRMgrACTestDCUnknown
+} eBTRMgrACTestDCOp;
 
 typedef struct _stBTRMgrACHdl {
     stBTRMgrMediaStatus         stBtrMgrAcStatus;
@@ -115,6 +125,12 @@ typedef struct _stBTRMgrACHdl {
     int                         i32BtrMgrAcmDCSockFd;
     int                         i32BtrMgrAcmExternalIARMMode;
 #endif
+    char                        pcBtrMgrTestSockPath[FILE_INPUT_PATH_MAX];
+    int                         i32BtrMgrTestDCSockFd;
+    GThread*                    pBtrMgrTestDataCapGThread;
+    GAsyncQueue*                pBtrMgrTestDataCapGAOpQueue;
+    unsigned short              ui16Threshold;
+
 
     tBTRMgrAcType               pcBTRMgrAcType;
 
@@ -138,7 +154,6 @@ static gpointer btrMgr_AC_acmDataCapture_InTask (gpointer user_data);
 static rmf_Error btrMgr_AC_rmfBufferReadyCb (void* pContext, void* pInDataBuf, unsigned int inBytesToEncode);
 static rmf_Error btrMgr_AC_rmfStatusChangeCb (void* pContext);
 #endif
-
 
 /* Static Function Definition */
 static eBTRMgrRet btrMgr_AC_acmPrintAudioToFile(FILE * fp, gint32 bufLength, void * buffer)
@@ -1559,6 +1574,368 @@ BTRMgr_AC_Resume (
     return leBtrMgrAcRet;
 }
 
+gpointer btrMgr_AC_testDataCapture_InTask(gpointer user_data)
+{
+    stBTRMgrACHdl*      pstBtrMgrAcHdl = (stBTRMgrACHdl*)user_data;
+    gint64              li64usTimeout = 0;
+    guint16             lui16msTimeout = 500;
+    eBTRMgrACTestDCOp   leBtrMgrTestDCPrvOp  = eBTRMgrACTestDCUnknown;
+    eBTRMgrACTestDCOp   leBtrMgrTestDCCurOp  = eBTRMgrACTestDCUnknown;
+    gpointer            lpeBtrMgrTestDCOp = NULL;
+    void*               lpInDataBuf = NULL;
+    FILE *              pstDebugInfoFp = NULL;
+    struct tm *         stTime;
+    time_t              currTime;
+    char *              pcDebugFilePath = NULL;
+
+    if (pstBtrMgrAcHdl == NULL) {
+        BTRMGRLOG_ERROR("Fail - eBTRMgrFailInArg\n");
+        return NULL;
+    }
+    if (pstBtrMgrAcHdl->ui8DebugMode) {
+        time(&currTime);
+        stTime = gmtime(&currTime);
+        pcDebugFilePath = malloc(sizeof(char) * (BTRMGR_MAX_STR_LEN/4));
+        if (pcDebugFilePath)
+        {
+            snprintf(pcDebugFilePath, BTRMGR_MAX_STR_LEN/4 - 1, "%s/audio-capture-%02d:%02d:%02d.txt", BTRMGR_DEBUG_DIRECTORY, stTime->tm_hour, stTime->tm_min, stTime->tm_sec);
+            pstDebugInfoFp = fopen(pcDebugFilePath, "w");
+            free(pcDebugFilePath);
+        }
+        else
+        {
+            pstDebugInfoFp = fopen("/opt/logs/btmgr_ACM_incoming_data.txt", "w");
+        }
+        if (!pstDebugInfoFp)
+        {
+            BTRMGRLOG_INFO("Debug mode is set but could not create file\n");
+        }
+    }
+    BTRMGRLOG_INFO ("Enter\n");
+
+    do {
+        /* Process incoming events */
+        {
+            li64usTimeout = lui16msTimeout * G_TIME_SPAN_MILLISECOND;
+            if ((lpeBtrMgrTestDCOp = g_async_queue_timeout_pop(pstBtrMgrAcHdl->pBtrMgrTestDataCapGAOpQueue, li64usTimeout)) != NULL) {
+                leBtrMgrTestDCCurOp = *((eBTRMgrACTestDCOp*)lpeBtrMgrTestDCOp);
+                g_free(lpeBtrMgrTestDCOp);
+                lpeBtrMgrTestDCOp = NULL;
+                BTRMGRLOG_INFO ("g_async_queue_timeout_pop %d\n", leBtrMgrTestDCCurOp);
+            }
+        }
+
+
+        /* Set up operation changes */
+        if (leBtrMgrTestDCPrvOp != leBtrMgrTestDCCurOp) {
+            leBtrMgrTestDCPrvOp = leBtrMgrTestDCCurOp;
+
+            /* eBTRMgrACTestDCStart - START */
+            if (leBtrMgrTestDCCurOp == eBTRMgrACTestDCStart) {
+                struct sockaddr_un  lstBtrMgrTestDCSockAddr;
+                int                 li32BtrMgrTestDCSockFd = -1;
+                int                 li32BtrMgrTestDCSockFlags;
+                int                 lerrno = 0;
+
+                lui16msTimeout = 2;
+                BTRMGRLOG_INFO ("eBTRMgrACTestDCStart\n");
+
+                if (!strlen(pstBtrMgrAcHdl->pcBtrMgrTestSockPath)) {
+                    BTRMGRLOG_ERROR("eBTRMgrACTestDCStart - Invalid Socket Path\n");
+                }
+                else {
+                    BTRMGRLOG_INFO ("pcBtrMgrTestSockPath = %s\n", pstBtrMgrAcHdl->pcBtrMgrTestSockPath);
+
+                    lstBtrMgrTestDCSockAddr.sun_family = AF_UNIX;
+                    strncpy(lstBtrMgrTestDCSockAddr.sun_path, pstBtrMgrAcHdl->pcBtrMgrTestSockPath, (sizeof(lstBtrMgrTestDCSockAddr.sun_path) - 1));//CID:136289 - Buffer size and 23363 - Overrun
+                    lstBtrMgrTestDCSockAddr.sun_path[sizeof(lstBtrMgrTestDCSockAddr.sun_path) -1] = '\0'; 
+
+
+                    if ((li32BtrMgrTestDCSockFd = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK, 0)) == -1) {
+                        lerrno = errno;
+                        BTRMGRLOG_ERROR("eBTRMgrACTestDCStart - Unable to create socket :FAILURE - %d\n", lerrno);
+                    }
+
+                    if ((li32BtrMgrTestDCSockFd != -1) &&
+                        ((li32BtrMgrTestDCSockFlags = fcntl(li32BtrMgrTestDCSockFd, F_GETFL, 0)) != -1) &&
+                        (fcntl(li32BtrMgrTestDCSockFd, F_SETFL, li32BtrMgrTestDCSockFlags | O_NONBLOCK) != -1)) {
+                        BTRMGRLOG_INFO("eBTRMgrACTestDCStart - Socket O_NONBLOCK : SUCCESS\n");
+                    }
+                    
+                    if ((li32BtrMgrTestDCSockFd != -1) && 
+                        (connect(li32BtrMgrTestDCSockFd, (const struct sockaddr*)&lstBtrMgrTestDCSockAddr, sizeof(lstBtrMgrTestDCSockAddr)) == -1)) {
+                        lerrno = errno;
+                        BTRMGRLOG_ERROR("eBTRMgrACTestDCStart - Unable to connect socket :FAILURE - %d\n", lerrno);
+                        if( li32BtrMgrTestDCSockFd > 0 ) {
+                            close(li32BtrMgrTestDCSockFd);
+                            li32BtrMgrTestDCSockFd = -1;
+                        }
+                        lerrno = errno;
+                    }
+                    else {
+                        lerrno = errno;
+                        if (!(lpInDataBuf = malloc(pstBtrMgrAcHdl->ui16Threshold))) {
+                            BTRMGRLOG_ERROR("eBTRMgrACTestDCStart - Unable to alloc\n");
+                            break;
+                        } 
+                    }
+                }
+
+                pstBtrMgrAcHdl->i32BtrMgrTestDCSockFd = li32BtrMgrTestDCSockFd;
+                BTRMGRLOG_INFO ("eBTRMgrACTestDCStart - Read socket : %d - %d\n", pstBtrMgrAcHdl->i32BtrMgrTestDCSockFd, lerrno);
+            }
+            /* eBTRMgrACTestDCStop - STOP */
+            else if (leBtrMgrTestDCCurOp == eBTRMgrACTestDCStop) {
+                lui16msTimeout = 50;
+                BTRMGRLOG_INFO ("eBTRMgrACTestDCStop\n");
+
+                if (pstBtrMgrAcHdl->i32BtrMgrTestDCSockFd == -1) {
+                    BTRMGRLOG_ERROR("eBTRMgrACTestDCStop :FAILURE\n");
+                }
+                else {
+                    // Flush the read queue before closing the read socket
+                    if (lpInDataBuf) {
+                        int li32InDataBufBytesRead = 0;
+                        unsigned int lui32EmptyDataIdx = 8; // BTRMGR_MAX_INTERNAL_QUEUE_ELEMENTS
+
+                        do {
+                            li32InDataBufBytesRead = (int)read( pstBtrMgrAcHdl->i32BtrMgrTestDCSockFd, 
+                                                                lpInDataBuf, 
+                                                                pstBtrMgrAcHdl->ui16Threshold);
+                        } while ((li32InDataBufBytesRead > 0) && --lui32EmptyDataIdx);
+
+                        free(lpInDataBuf);
+                        lpInDataBuf  = NULL;
+                    }
+
+                    if (pstBtrMgrAcHdl->i32BtrMgrTestDCSockFd  >  0) {
+                        close(pstBtrMgrAcHdl->i32BtrMgrTestDCSockFd);  //CID:23436
+                        pstBtrMgrAcHdl->i32BtrMgrTestDCSockFd = -1;
+                    }
+                }
+            }
+            /* eBTRMgrACTestDCPause - PAUSE */
+            else if (leBtrMgrTestDCCurOp == eBTRMgrACTestDCPause) {
+                lui16msTimeout = 500;
+                BTRMGRLOG_INFO ("eBTRMgrACTestDCPause\n");
+
+            }
+            /* eBTRMgrACTestDCResume - RESUME */
+            else if (leBtrMgrTestDCCurOp == eBTRMgrACTestDCResume) {
+                lui16msTimeout = 1;
+                BTRMGRLOG_INFO ("eBTRMgrACTestDCResume\n");
+
+            }
+            /* eBTRMgrACTestDCExit - EXIT */
+            else if (leBtrMgrTestDCCurOp == eBTRMgrACTestDCExit) {
+                BTRMGRLOG_INFO ("eBTRMgrACTestDCExit\n");
+                break;
+            }
+            /* eBTRMgrACTestDCUnknown - UNKNOWN */
+            else if (leBtrMgrTestDCCurOp == eBTRMgrACTestDCUnknown) {
+                g_thread_yield();
+            }
+        }
+
+
+        /* Process Operations */
+        {
+            /* eBTRMgrACTestDCStart - START */
+            if (leBtrMgrTestDCCurOp == eBTRMgrACTestDCStart) {
+                int li32InDataBufBytesRead = 0;
+
+                if((pstBtrMgrAcHdl->i32BtrMgrTestDCSockFd >= 0) && (lpInDataBuf)) {
+                    li32InDataBufBytesRead = (int)read( pstBtrMgrAcHdl->i32BtrMgrTestDCSockFd,
+                                                        lpInDataBuf,
+                                                        pstBtrMgrAcHdl->ui16Threshold);
+                }  //CID:23331 and 23351- Negative returns, 23362 - Forward null
+                if (pstBtrMgrAcHdl->fpcBBtrMgrAcDataReady && (li32InDataBufBytesRead > 0)) {
+                    if (pstDebugInfoFp) {
+                        btrMgr_AC_acmPrintAudioToFile(pstDebugInfoFp, li32InDataBufBytesRead, (void *) lpInDataBuf);
+                    }
+                    if (pstBtrMgrAcHdl->fpcBBtrMgrAcDataReady(lpInDataBuf,
+                                                              li32InDataBufBytesRead,
+                                                              pstBtrMgrAcHdl->vpBtrMgrAcDataReadyUserData) != eBTRMgrSuccess) {
+                        BTRMGRLOG_ERROR("AC Data Ready Callback Failed\n");
+                    }
+                    
+                }
+                else
+                {
+                    btrMgr_AC_acmPrintAudioToFile(pstDebugInfoFp, 0, NULL);
+                }
+            }
+            /* eBTRMgrACTestDCStop - STOP */
+            else if (leBtrMgrTestDCCurOp == eBTRMgrACTestDCStop) {
+                g_thread_yield();
+            }
+            /* eBTRMgrACTestDCPause - PAUSE */
+            else if (leBtrMgrTestDCCurOp == eBTRMgrACTestDCPause) {
+            }
+            /* eBTRMgrACTestDCResume - RESUME */
+            else if (leBtrMgrTestDCCurOp == eBTRMgrACTestDCResume) {
+            }
+            /* eBTRMgrACTestDCExit - EXIT */
+            else if (leBtrMgrTestDCCurOp == eBTRMgrACTestDCExit) {
+                g_thread_yield();
+            }
+            /* eBTRMgrACTestDCUnknown - UNKNOWN */
+            else if (leBtrMgrTestDCCurOp == eBTRMgrACTestDCUnknown) {
+                g_thread_yield();
+            }
+        }
+
+    } while(1);
+
+    if(lpInDataBuf != NULL) {
+        free(lpInDataBuf);  //CID:23332 - Resource leak
+    }
+    if (pstDebugInfoFp)
+    {
+        fclose(pstDebugInfoFp);
+    }
+    BTRMGRLOG_INFO ("Exit\n");
+
+    return NULL;
+}
+eBTRMgrRet
+BTRMgr_AC_TestInit(
+    tBTRMgrAcHdl*   phBTRMgrAcHdl,
+    unsigned char   ui8DebugMode,
+    const char * pcAudioSocket
+) {
+    eBTRMgrRet      leBtrMgrAcRet  = eBTRMgrSuccess;
+    stBTRMgrACHdl*  pstBtrMgrAcHdl = NULL;
+    
+    if ((pstBtrMgrAcHdl = (stBTRMgrACHdl*)g_malloc0 (sizeof(stBTRMgrACHdl))) == NULL) {
+        BTRMGRLOG_ERROR("Unable to allocate memory\n");
+        return eBTRMgrInitFailure;
+    }
+    BTRMGRLOG_INFO("Initialising Test AC, will read from socket %s\n", pcAudioSocket);
+    pstBtrMgrAcHdl->ui8DebugMode = ui8DebugMode;
+    STRCPY_S(pstBtrMgrAcHdl->pcBtrMgrTestSockPath, FILE_INPUT_PATH_MAX, pcAudioSocket);
+    
+
+    if (((pstBtrMgrAcHdl->pBtrMgrTestDataCapGAOpQueue = g_async_queue_new()) == NULL) ||
+        ((pstBtrMgrAcHdl->pBtrMgrTestDataCapGThread = g_thread_new("btrMgr_AC_testDataCapture_InTask", btrMgr_AC_testDataCapture_InTask, pstBtrMgrAcHdl)) == NULL)) {
+        BTRMGRLOG_INFO("Failed to start the capture task or initialise the state queue\n");
+        leBtrMgrAcRet = eBTRMgrInitFailure;
+    }
+    *phBTRMgrAcHdl = pstBtrMgrAcHdl;
+    return leBtrMgrAcRet;
+}
+
+eBTRMgrRet
+BTRMgr_AC_TestStart(
+    tBTRMgrAcHdl                hBTRMgrAcHdl,
+    stBTRMgrOutASettings*       apstBtrMgrAcOutASettings,
+    fPtr_BTRMgr_AC_DataReadyCb  afpcBBtrMgrAcDataReady,
+    fPtr_BTRMgr_AC_StatusCb     afpcBBtrMgrAcStatus,
+    void*                       apvUserData
+)
+{
+    eBTRMgrRet      leBtrMgrAcRet  = eBTRMgrSuccess;
+    stBTRMgrACHdl*  pstBtrMgrAcHdl = (stBTRMgrACHdl*)hBTRMgrAcHdl;
+    if (pstBtrMgrAcHdl == NULL) {
+        BTRMGRLOG_INFO("AC not initialised");
+        return eBTRMgrNotInitialized;
+    }
+
+    if (apstBtrMgrAcOutASettings == NULL) {
+        BTRMGRLOG_INFO("Settings not given");
+        return eBTRMgrFailInArg;
+    }
+    pstBtrMgrAcHdl->ui16Threshold = apstBtrMgrAcOutASettings->i32BtrMgrOutBufMaxSize;
+    BTRMGRLOG_INFO("Threshold is %d\n", pstBtrMgrAcHdl->ui16Threshold);
+    pstBtrMgrAcHdl->fpcBBtrMgrAcDataReady       = afpcBBtrMgrAcDataReady;
+    pstBtrMgrAcHdl->vpBtrMgrAcDataReadyUserData = apvUserData;
+
+    pstBtrMgrAcHdl->fpcBBtrMgrAcStatus          = afpcBBtrMgrAcStatus;
+    pstBtrMgrAcHdl->vpBtrMgrAcStatusUserData    = apvUserData;
+
+    //start output
+    if (pstBtrMgrAcHdl->pBtrMgrTestDataCapGThread) {
+            gpointer    lpeBtrMgrTestDCOp = NULL;
+            if ((lpeBtrMgrTestDCOp = g_malloc0(sizeof(eBTRMgrACTestDCOp))) != NULL) {
+                *((eBTRMgrACTestDCOp*)lpeBtrMgrTestDCOp) = eBTRMgrACTestDCStart;
+                g_async_queue_push(pstBtrMgrAcHdl->pBtrMgrTestDataCapGAOpQueue, lpeBtrMgrTestDCOp);
+                BTRMGRLOG_INFO ("g_async_queue_push: eBTRMgrACTestDCStart\n");
+
+            }
+        }
+        else {
+            BTRMGRLOG_ERROR("pBtrMgrTestDataCapGThread: eBTRMgrACTestDCStart - FAILED\n");
+            leBtrMgrAcRet = eBTRMgrFailure;
+        }
+    return leBtrMgrAcRet;
+}
+
+eBTRMgrRet
+BTRMgr_AC_TestStop (
+    tBTRMgrAcHdl hBTRMgrAcHdl
+) {
+    stBTRMgrACHdl*  pstBtrMgrAcHdl = (stBTRMgrACHdl*)hBTRMgrAcHdl;
+    eBTRMgrRet      leBtrMgrAcRet  = eBTRMgrSuccess;
+    if (pstBtrMgrAcHdl->pBtrMgrTestDataCapGThread) {
+            gpointer    lpeBtrMgrTestDCOp = NULL;
+            if ((lpeBtrMgrTestDCOp = g_malloc0(sizeof(eBTRMgrACTestDCOp))) != NULL) {
+                *((eBTRMgrACTestDCOp*)lpeBtrMgrTestDCOp) = eBTRMgrACTestDCStop;
+                g_async_queue_push(pstBtrMgrAcHdl->pBtrMgrTestDataCapGAOpQueue, lpeBtrMgrTestDCOp);
+                BTRMGRLOG_INFO ("g_async_queue_push: eBTRMgrACTestDCStop\n");
+            }
+        }
+    return leBtrMgrAcRet;
+}
+
+eBTRMgrRet
+BTRMgr_AC_TestDeInit (
+    tBTRMgrAcHdl hBTRMgrAcHdl
+) {
+    eBTRMgrRet      leBtrMgrAcRet  = eBTRMgrSuccess;
+    stBTRMgrACHdl*  pstBtrMgrAcHdl = (stBTRMgrACHdl*)hBTRMgrAcHdl;
+    eBTRMgrACTestDCOp * lpeBtrMgrTestDCOp = NULL;
+
+    if (pstBtrMgrAcHdl == NULL) {
+        return eBTRMgrNotInitialized;
+    }
+
+
+
+    if ((lpeBtrMgrTestDCOp = g_malloc0(sizeof(eBTRMgrACTestDCOp))) != NULL) {
+        *((eBTRMgrACTestDCOp*)lpeBtrMgrTestDCOp) = eBTRMgrACTestDCExit;
+        g_async_queue_push(pstBtrMgrAcHdl->pBtrMgrTestDataCapGAOpQueue, lpeBtrMgrTestDCOp);
+        BTRMGRLOG_DEBUG ("g_async_queue_push: eBTRMgrACTestDCExit\n");
+    }
+
+    else {
+        BTRMGRLOG_ERROR("pBtrMgrTestDataCapGThread: eBTRMgrACTestDCExit - FAILED\n");
+        leBtrMgrAcRet = eBTRMgrFailure;
+    }
+
+    if (pstBtrMgrAcHdl->pBtrMgrTestDataCapGThread) {
+        g_thread_join(pstBtrMgrAcHdl->pBtrMgrTestDataCapGThread);
+        pstBtrMgrAcHdl->pBtrMgrTestDataCapGThread = NULL;
+    }
+
+    if (pstBtrMgrAcHdl->pBtrMgrTestDataCapGAOpQueue) {
+        g_async_queue_unref(pstBtrMgrAcHdl->pBtrMgrTestDataCapGAOpQueue);
+        pstBtrMgrAcHdl->pBtrMgrTestDataCapGAOpQueue = NULL;
+    }
+
+    pstBtrMgrAcHdl->i32BtrMgrTestDCSockFd = -1;
+    MEMSET_S(pstBtrMgrAcHdl->pcBtrMgrTestSockPath, FILE_INPUT_PATH_MAX, '\0', FILE_INPUT_PATH_MAX);
+
+    if (pstBtrMgrAcHdl->pcBTRMgrAcType) {
+        g_free(pstBtrMgrAcHdl->pcBTRMgrAcType);
+        pstBtrMgrAcHdl->pcBTRMgrAcType = NULL;
+    }
+
+    g_free((void*)pstBtrMgrAcHdl);
+    pstBtrMgrAcHdl = NULL;
+
+    return leBtrMgrAcRet;
+
+}
 // Outgoing callbacks Registration Interfaces
 
 

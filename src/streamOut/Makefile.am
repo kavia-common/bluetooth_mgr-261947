@@ -37,5 +37,8 @@ if USE_GSTREAMER1
 libbtrMgrStreamOut_la_SOURCES += btrMgr_streamOutGst.c
 endif
 
+if WITH_PI_BUILD
+AM_CPPFLAGS += $(PI_BUILD_FLAG)
+endif
 include_HEADERS = $(top_srcdir)/include/streamOut/btrMgr_streamOut.h
 

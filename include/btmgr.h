@@ -359,7 +359,23 @@ typedef enum _BTRMGR_MediaElementType_t {
     BTRMGR_MEDIA_ELEMENT_TYPE_TRACK
 } BTRMGR_MediaElementType_t;
 
-    
+typedef enum _eBTRMGRDevMediaType_t {
+    BTRMGR_DEV_MEDIA_TYPE_PCM,
+    BTRMGR_DEV_MEDIA_TYPE_SBC,
+    BTRMGR_DEV_MEDIA_TYPE_MPEG,
+    BTRMGR_DEV_MEDIA_TYPE_AAC,
+    BTRMGR_DEV_MEDIA_TYPE_Unknown
+} eBTRMGRDevMediaType_t;
+
+typedef enum _eBTRMGRDevMediaAChan_t {
+    BTRMGR_DEV_MEDIA_CHANNEL_MONO,
+    BTRMGR_DEV_MEDIA_CHANNEL_DUAL,
+    BTRMGR_DEV_MEDIA_CHANNEL_STEREO,
+    BTRMGR_DEV_MEDIA_CHANNEL_JOINT_STEREO,
+    BTRMGR_DEV_MEDIA_CHANNEL_5_1,
+    BTRMGR_DEV_MEDIA_CHANNEL_7_1,
+    BTRMGR_DEV_MEDIA_CHANNEL_UNKNOWN
+} eBTRMGRDevMediaAChan_t;
 /**
  * @brief Represents the media track info.
  */
@@ -579,6 +595,56 @@ typedef struct _BTRMGR_MediaInfo_t {
         BTRMGR_MediaDeviceStatus_t      m_mediaDevStatus;
     };
 } BTRMGR_MediaInfo_t;
+
+/**
+ * @brief Represents the configuration for a PCM stream.
+ */
+typedef struct _BTRMGR_MediaPCMInfo_t {
+    eBTRMGRDevMediaAChan_t  m_channelMode;
+    unsigned int            m_freq;
+    unsigned int            m_format;
+} BTRMGR_MediaPCMInfo_t;
+
+/**
+ * @brief Represents the configuration for a SBC stream.
+ */
+typedef struct _BTRMGR_MediaSBCInfo_t {
+    eBTRMGRDevMediaAChan_t  m_channelMode;
+    unsigned int            m_freq;
+    unsigned char           m_allocMethod;
+    unsigned char           m_subbands;
+    unsigned char           m_blockLength;
+    unsigned char           m_minBitpool;
+    unsigned char           m_maxBitpool;
+    unsigned short          m_frameLen;
+    unsigned short          m_bitrate;
+} BTRMGR_MediaSBCInfo_t;
+
+/**
+ * @brief Represents the configuration for a Mpeg stream.
+ */
+typedef struct _BTRMGR_MediaMPEGInfo_t {
+    eBTRMGRDevMediaAChan_t  m_channelMode;
+    unsigned int            m_freq;
+    unsigned char           m_crc;
+    unsigned char           m_layer;
+    unsigned char           m_mpf;
+    unsigned char           m_rfa;
+    unsigned short          m_frameLen;
+    unsigned short          m_bitrate;
+} BTRMGR_MediaMPEGInfo_t;
+
+/**
+ * @brief Represents the codec configuration for a stream.
+ */
+typedef struct _BTRMGR_MediaStreamInfo_t {
+    eBTRMGRDevMediaType_t m_codec;
+    union{
+        BTRMGR_MediaSBCInfo_t    m_sbcInfo;
+        BTRMGR_MediaMPEGInfo_t   m_mpegInfo;
+        BTRMGR_MediaPCMInfo_t    m_pcmInfo;
+    };
+} BTRMGR_MediaStreamInfo_t;
 
 /**
  * @brief Represents the battery info.
@@ -1069,6 +1135,56 @@ BTRMGR_Result_t BTRMGR_SetEventResponse(unsigned char aui8AdapterIdx, BTRMGR_Eve
  * @retval eBTRMgrSuccess on success, appropriate error code otherwise.
  */
 BTRMGR_Result_t BTRMGR_MediaControl(unsigned char aui8AdapterIdx, BTRMgrDeviceHandle ahBTRMgrDevHdl, BTRMGR_MediaControlCommand_t mediaCtrlCmd);
+
+
+/**
+ * @brief  This API is used to fetch the data path and configuration of a streaming out device.
+ *
+ * @param[in]  aui8AdapterIdx       Index of bluetooth adapter.
+ * @param[in]  ahBTRMgrDevHdl       Device handle.
+ * @param[out]  pi32dataPath        Device data path.
+ * @param[out]  pi32Readmtu         Read mtu size.
+ * @param[out]  pi32Writemtu        Write mtu size.
+ * @param[out]  pi32Delay           Device delay needed.
+ * @param[out]  pstBtrMgrDevStreamInfo Codec information.
+ *
+ * @return Returns the status of the operation.
+ * @retval eBTRMgrSuccess on success, appropriate error code otherwise.
+ */
+BTRMGR_Result_t BTRMGR_GetDataPathAndConfigurationForStreamOut( unsigned char aui8AdapterIdx, BTRMgrDeviceHandle ahBTRMgrDevHdl, int* pi32dataPath, int* pi32Readmtu, int* pi32Writemtu, unsigned int* pi32Delay, BTRMGR_MediaStreamInfo_t* pstBtrMgrDevStreamInfo);
+/**
+ * @brief  This API is used to release the data path of a streaming out device.
+ *
+ * @param[in]  aui8AdapterIdx       Index of bluetooth adapter.
+ * @param[in]  ahBTRMgrDevHdl       Device handle.
+ *
+ * @return Returns the status of the operation.
+ * @retval eBTRMgrSuccess on success, appropriate error code otherwise.
+ */
+BTRMGR_Result_t BTRMGR_ReleaseDataPathForStreamOut( unsigned char aui8AdapterIdx, BTRMgrDeviceHandle ahBTRMgrDevHdl);
+/**
+ * @brief  This API is used to start streaming audio to a bluetooth device from a socket described by pcAudioInputFilePath.
+ *
+ * @param[in]  aui8AdapterIdx       Index of bluetooth adapter.
+ * @param[in]  ahBTRMgrDevHdl       Device handle.
+ * @param[in]  pstMediaAudioOutInfo The audio information of the stream output.
+ * @param[in]  pstMediaAudioInInfo  The audio information of the stream input.
+ * @param[in]  i32OutFd             The output file descriptor of the bluetooth device.
+ * @param[in]  outMTUSize           The output MTU size.
+ * @param[in]  outDevDelay          The output device delay.
+ * @param[in]  pcAudioInputFilePath The path to the socket from which audio will be consumed.
+ *
+ * @return Returns the status of the operation.
+ * @retval eBTRMgrSuccess on success, appropriate error code otherwise.
+ */
+BTRMGR_Result_t BTRMGR_StartSendingAudioFromFile(unsigned char aui8AdapterIdx, BTRMgrDeviceHandle ahBTRMgrDevHdl, BTRMGR_MediaStreamInfo_t* pstMediaAudioOutInfo, BTRMGR_MediaStreamInfo_t* pstMediaAudioInInfo, int i32OutFd, int outMTUSize,  unsigned int outDevDelay, char * pcAudioInputFilePath);
+/**
+ * @brief  This API is used to stop streaming to a bluetooth device when the stream was started with BTRMGR_StartSendingAudioFromFile.
+ *
+ * @return Returns the status of the operation.
+ * @retval eBTRMgrSuccess on success, appropriate error code otherwise.
+ */
+BTRMGR_Result_t BTRMGR_StopSendingAudioFromFile (void);
 
 /**
  * @brief  This API is used to fetch the media volume and mute data.

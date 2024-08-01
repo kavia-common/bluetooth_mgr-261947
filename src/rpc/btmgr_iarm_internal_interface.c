@@ -1096,6 +1096,140 @@ btrMgr_GetMediaCurrentPosition (
 }
 
 static IARM_Result_t
+btrMgr_GetDataPathConfInfo (
+    void *arg
+)
+{
+    IARM_Result_t   retCode = IARM_RESULT_SUCCESS;
+    BTRMGR_Result_t  rc = BTRMGR_RESULT_SUCCESS;
+    BTRMGR_IARMDeviceStreamingConfig_t *pdevStreamConfig = (BTRMGR_IARMDeviceStreamingConfig_t*)arg;
+
+    BTRMGRLOG_INFO ("Entering\n");
+
+    if (!gIsBTRMGR_Internal_Inited) {
+        retCode = IARM_RESULT_INVALID_STATE;
+        BTRMGRLOG_ERROR ("BTRMgr is not Inited\n");
+        return retCode;
+    }
+
+    if (!pdevStreamConfig) {
+        retCode = IARM_RESULT_INVALID_PARAM;
+        BTRMGRLOG_ERROR ("Failed; RetCode = %d\n", retCode);
+        return retCode;
+    }
+
+    rc = BTRMGR_GetDataPathAndConfigurationForStreamOut(pdevStreamConfig->m_adapterIndex, pdevStreamConfig->m_deviceHandle, &pdevStreamConfig->m_pi32dataPath, &pdevStreamConfig->m_pi32Readmtu , &pdevStreamConfig->m_pi32Writemtu, &pdevStreamConfig->m_pi32Delay, &pdevStreamConfig->m_pstCodecInformation);
+    if (BTRMGR_RESULT_SUCCESS == rc) {
+        BTRMGRLOG_INFO ("Success\n");
+    }
+    else {
+        retCode = IARM_RESULT_IPCCORE_FAIL; /* We do not have other IARM Error code to describe this. */
+        BTRMGRLOG_ERROR ("Failed; RetCode = %d\n", rc);
+    }
+
+    return retCode;
+}
+
+static IARM_Result_t
+btrMgr_ReleaseDataPath
+(
+    void * arg
+)
+{
+    IARM_Result_t   retCode = IARM_RESULT_SUCCESS;
+    BTRMGR_Result_t  rc = BTRMGR_RESULT_SUCCESS;
+    BTRMGR_IARMDeviceStreamingRelease_t *pdevStreamRelease = (BTRMGR_IARMDeviceStreamingRelease_t*)arg;
+
+    BTRMGRLOG_INFO ("Entering\n");
+
+    if (!gIsBTRMGR_Internal_Inited) {
+        retCode = IARM_RESULT_INVALID_STATE;
+        BTRMGRLOG_ERROR ("BTRMgr is not Inited\n");
+        return retCode;
+    }
+
+    if (!pdevStreamRelease) {
+        retCode = IARM_RESULT_INVALID_PARAM;
+        BTRMGRLOG_ERROR ("Failed; RetCode = %d\n", retCode);
+        return retCode;
+    }
+
+    rc = BTRMGR_ReleaseDataPathForStreamOut(pdevStreamRelease->m_adapterIndex, pdevStreamRelease->m_deviceHandle);
+    if (BTRMGR_RESULT_SUCCESS == rc) {
+        BTRMGRLOG_INFO ("Success\n");
+    }
+    else {
+        retCode = IARM_RESULT_IPCCORE_FAIL; /* We do not have other IARM Error code to describe this. */
+        BTRMGRLOG_ERROR ("Failed; RetCode = %d\n", rc);
+    }
+
+    return retCode;
+}
+
+static IARM_Result_t
+btrMgr_StartSendingAudioFromFile (
+    void *arg
+)
+{
+    IARM_Result_t   retCode = IARM_RESULT_SUCCESS;
+    BTRMGR_Result_t  rc = BTRMGR_RESULT_SUCCESS;
+    BTRMGR_IARMDeviceFileStreamingConfig_t *pdevFileStreamConfig = (BTRMGR_IARMDeviceFileStreamingConfig_t*)arg;
+
+    BTRMGRLOG_INFO ("Entering\n");
+
+    if (!gIsBTRMGR_Internal_Inited) {
+        retCode = IARM_RESULT_INVALID_STATE;
+        BTRMGRLOG_ERROR ("BTRMgr is not Inited\n");
+        return retCode;
+    }
+
+    if (!pdevFileStreamConfig) {
+        retCode = IARM_RESULT_INVALID_PARAM;
+        BTRMGRLOG_ERROR ("Failed; RetCode = %d\n", retCode);
+        return retCode;
+    }
+
+    rc = BTRMGR_StartSendingAudioFromFile(pdevFileStreamConfig->m_adapterIndex, pdevFileStreamConfig->m_deviceHandle, &pdevFileStreamConfig->m_audioConfigOut, &pdevFileStreamConfig->m_audioConfigIn , pdevFileStreamConfig->m_outputFd, pdevFileStreamConfig->m_outMtu, pdevFileStreamConfig->m_outDevDelay, pdevFileStreamConfig->m_filePath);
+    if (BTRMGR_RESULT_SUCCESS == rc) {
+        BTRMGRLOG_INFO ("Success\n");
+    }
+    else {
+        retCode = IARM_RESULT_IPCCORE_FAIL; /* We do not have other IARM Error code to describe this. */
+        BTRMGRLOG_ERROR ("Failed; RetCode = %d\n", rc);
+    }
+
+    return retCode;
+}
+
+static IARM_Result_t
+btrMgr_StopSendingAudioFromFile (
+    void *arg
+)
+{
+    IARM_Result_t   retCode = IARM_RESULT_SUCCESS;
+    BTRMGR_Result_t  rc = BTRMGR_RESULT_SUCCESS;
+
+    BTRMGRLOG_INFO ("Entering\n");
+
+    if (!gIsBTRMGR_Internal_Inited) {
+        retCode = IARM_RESULT_INVALID_STATE;
+        BTRMGRLOG_ERROR ("BTRMgr is not Inited\n");
+        return retCode;
+    }
+
+    rc = BTRMGR_StopSendingAudioFromFile();
+    if (BTRMGR_RESULT_SUCCESS == rc) {
+        BTRMGRLOG_INFO ("Success\n");
+    }
+    else {
+        retCode = IARM_RESULT_IPCCORE_FAIL; /* We do not have other IARM Error code to describe this. */
+        BTRMGRLOG_ERROR ("Failed; RetCode = %d\n", rc);
+    }
+
+    return retCode;
+}
+
+static IARM_Result_t
 btrMgr_GetDeviceVolumeMute (
     void*   arg
 ) {
@@ -2037,6 +2171,10 @@ BTRMgr_BeginIARMMode (
         IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_SET_EVENT_RESPONSE, btrMgr_SetEventResponse);
         IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_RESET_ADAPTER, btrMgr_ResetAdapter);
         IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_MEDIA_CONTROL, btrMgr_MediaControl);
+        IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_GET_DEVICE_DATA_PATH_CONF_INFO, btrMgr_GetDataPathConfInfo);
+        IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_RELEASE_DATA_PATH, btrMgr_ReleaseDataPath);
+        IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_START_STREAMING_AUDIO_FROM_FILE,btrMgr_StartSendingAudioFromFile);
+        IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_STOP_STREAMING_AUDIO_FROM_FILE,btrMgr_StopSendingAudioFromFile);
         IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_SET_DEVICE_VOLUME_MUTE_INFO, btrMgr_SetDeviceVolumeMute);
         IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_GET_DEVICE_VOLUME_MUTE_INFO, btrMgr_GetDeviceVolumeMute);
         IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_SET_DEVICE_DELAY_INFO, btrMgr_SetDeviceDelay);

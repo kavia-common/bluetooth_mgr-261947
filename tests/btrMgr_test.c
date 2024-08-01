@@ -20,13 +20,38 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <math.h>
 #include "btmgr.h"
+
+#ifndef LE_MODE
+#include <glib.h>
+#include <sys/time.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <errno.h>
+#endif //LE_MODE
+
+#ifndef LE_MODE
+#include "btrMgr_mediaTypes.h"
+#include "btrMgr_Types.h"
+#endif //LE_MODE
 
 #ifndef BUILD_FOR_PI
 #include "rfcapi.h"
 #endif
 
 #include "safec_lib.h"
+
+#ifndef LE_MODE
+#define IN_BUF_SIZE 3584
+#define PACKET_OVERHEAD_SIZE 22
+#define WAV_HEADER_RIFF_HEX    0x46464952
+#define WAV_HEADER_WAV_HEX     0x45564157
+#define WAV_HEADER_DC_ID_HEX   0x61746164
+
+#define BTRMGRTEST_AUDIO_OUT_FP "/tmp/btrMgrTest_AudioOut"
+#endif //LE_MODE
+
 typedef enum _eUserInputStreamMode {
     eWaitForUserInput,
     eAutomaticallyHandleStreaming
@@ -67,7 +92,44 @@ BTRMGR_LeCustomAdvertisement_t stCustomAdv =
         0x3D
     }
 };
+#ifndef LE_MODE
+typedef struct _stAudioWavHeader {
 
+    unsigned long   ulRiff32Bits;
+    unsigned long   ulRiffSize32Bits;
+    unsigned long   ulWave32Bits;
+    unsigned long   ulWaveFmt32Bits;
+    unsigned long   ulWaveHeaderLength32Bits;
+    unsigned long   ulSampleRate32Bits;
+    unsigned long   ulByteRate32Bits;
+    unsigned long   ulMask32Bits;
+    unsigned long   ulDataId32Bits;
+    unsigned long   ulDataLength32Bits;
+
+    unsigned short  usWaveHeaderFmt16Bits;
+    unsigned short  usNumAudioChannels16Bits;
+    unsigned short  usBitsPerChannel16Bits;
+    unsigned short  usBitRate16Bits;
+    unsigned short  usBlockAlign16Bits;
+    unsigned short  usBitsPerSample16Bits;
+
+    unsigned char   ucFormatArr16x8Bits[16];
+    
+} stAudioWavHeader;
+
+typedef struct _stBTRMgrCapSoHdl {
+    FILE*           inFileFp;
+    char*           inDataBuf;     
+    int             inFileBytesLeft; 
+    int             inBytesToEncode;
+    int             inBufSize;      
+    unsigned int    inSampleRate;
+    unsigned int    inChannels;
+    unsigned int    inBitsPerSample;
+    unsigned char   ui8loop;
+    int             i32audioOutSock;
+} stBTRMgrCapSoHdl;
+#endif //LE_MODE
 static void printOptions (void)
 {
     printf ("\n\n");
@@ -142,6 +204,11 @@ static void printOptions (void)
     printf ("61. Set Test Tool to Wait For User Input To Accept Incoming Audio Connections and Start Streaming Out\n");
     printf ("62. Set Bluetooth Manager debug mode RFC\n");
     printf ("63. Set Bluetooth Manager state to debug mode without setting RFC\n");
+    printf ("\n");
+#ifndef LE_MODE
+    printf ("<<Enter submenu>>\n");
+    printf ("64. StreamInOut Submenu - use this menu to stream audio from a file\n");
+#endif //LE_MODE
     printf ("\n\n");
     printf ("Please enter the option that you want to test\t");
 
@@ -202,6 +269,105 @@ static void printOptionsCli (void)
     printf ("\n\n");
     return;
 }
+#ifndef LE_MODE
+static void streamInOutOptions(void)
+{
+
+    /*
+    Options cover all of the below options which covered by btrMgr_streamInOutCoreTest and not otherwise supported in this tool
+    21. Get Connected Dev Data path
+    22. Release Connected Dev Data path
+    23. Send SBC data to BT Headset/Speakers
+    24. Send WAV to BT Headset/Speakers - btrMgrStreamOutTest
+    (25. Start Send Live Audio to BT Headset/Speakers - covered already by option 17)
+    (26. Start Send audio data from device to settop with BT - covered already by option 27)
+    (27. Stop Send Live Audio to BT Headset/Speakers - covered already by option 18)
+    (28. Stop Send audio data from device to settop with BT - covered already by option 28)
+    39. Play wav file forever
+    */
+    printf("Stream In/Out menu options\n");
+    printf("1. Check paired audio devices for connected but not playing devices\n");
+    printf("2. Acquire connected audio device data path\n");
+    printf("3. Release connected audio device data path\n");
+    printf("4. Send wav file to connected audio bt device through stream out module\n");
+    printf("5. Play wav file forever\n");
+    printf("6. Back to main menu\n");
+    printf("\n\n");
+}
+#define READ_FROM_FILE_OR_RETURN(DEST,FP, LEN) if (fread(DEST, LEN, 1, FP) != 1) { \
+                            fseek( FP, 0, SEEK_SET);\
+                            printf("Error: could not read at line: %d", __LINE__);\
+                                    return -1; \
+                                }
+static int
+extractWavHeader (
+    FILE*               fpInAudioFile,
+    stAudioWavHeader*   pstAudioWaveHeader
+) {
+    if (!fpInAudioFile || !pstAudioWaveHeader)
+        return -1;
+
+    READ_FROM_FILE_OR_RETURN(&pstAudioWaveHeader->ulRiff32Bits, fpInAudioFile, 4);
+
+    if (pstAudioWaveHeader->ulRiff32Bits != WAV_HEADER_RIFF_HEX) {
+        fprintf(stderr,"RAW data file detected.");
+
+        fseek( fpInAudioFile, 0, SEEK_SET);
+        return -1;
+    }
+    READ_FROM_FILE_OR_RETURN(&pstAudioWaveHeader->ulRiffSize32Bits, fpInAudioFile, 4);
+    READ_FROM_FILE_OR_RETURN(&pstAudioWaveHeader->ulWave32Bits, fpInAudioFile, 4);
+
+    if (pstAudioWaveHeader->ulWave32Bits != WAV_HEADER_WAV_HEX) {
+        fprintf(stderr,"Not a WAV file.");
+
+        fseek( fpInAudioFile, 0, SEEK_SET);
+        return -1;
+    }
+    READ_FROM_FILE_OR_RETURN(&pstAudioWaveHeader->ulWaveFmt32Bits, fpInAudioFile, 4);
+    READ_FROM_FILE_OR_RETURN(&pstAudioWaveHeader->ulWaveHeaderLength32Bits, fpInAudioFile, 4);
+    READ_FROM_FILE_OR_RETURN(&pstAudioWaveHeader->usWaveHeaderFmt16Bits, fpInAudioFile, 2);
+    READ_FROM_FILE_OR_RETURN(&pstAudioWaveHeader->usNumAudioChannels16Bits, fpInAudioFile, 2);
+    if (pstAudioWaveHeader->usNumAudioChannels16Bits > 2) {
+        fprintf(stderr,"Invalid number of usNumAudioChannels16Bits (%u) specified.", pstAudioWaveHeader->usNumAudioChannels16Bits);
+
+        fseek( fpInAudioFile, 0, SEEK_SET);
+        return -1;
+    }
+    READ_FROM_FILE_OR_RETURN(&pstAudioWaveHeader->ulSampleRate32Bits, fpInAudioFile, 4);
+    READ_FROM_FILE_OR_RETURN(&pstAudioWaveHeader->ulByteRate32Bits, fpInAudioFile, 4);
+    READ_FROM_FILE_OR_RETURN(&pstAudioWaveHeader->usBitsPerChannel16Bits, fpInAudioFile, 2);
+    READ_FROM_FILE_OR_RETURN(&pstAudioWaveHeader->usBitRate16Bits, fpInAudioFile, 2);
+    if (pstAudioWaveHeader->ulWaveHeaderLength32Bits == 40 && pstAudioWaveHeader->usWaveHeaderFmt16Bits == 0xfffe) {
+        READ_FROM_FILE_OR_RETURN(&pstAudioWaveHeader->usBlockAlign16Bits, fpInAudioFile, 2);
+        READ_FROM_FILE_OR_RETURN(&pstAudioWaveHeader->usBitsPerSample16Bits, fpInAudioFile, 2);
+        READ_FROM_FILE_OR_RETURN(&pstAudioWaveHeader->ulMask32Bits, fpInAudioFile,4);
+        READ_FROM_FILE_OR_RETURN(&pstAudioWaveHeader->ucFormatArr16x8Bits, fpInAudioFile, 16);
+    }
+    else if (pstAudioWaveHeader->ulWaveHeaderLength32Bits == 18 && pstAudioWaveHeader->usWaveHeaderFmt16Bits == 1) {
+        READ_FROM_FILE_OR_RETURN(&pstAudioWaveHeader->usBlockAlign16Bits, fpInAudioFile, 2);
+    }
+    else if (pstAudioWaveHeader->ulWaveHeaderLength32Bits != 16 && pstAudioWaveHeader->usWaveHeaderFmt16Bits != 1) {
+        fprintf(stderr,"No PCM data in WAV file. ulWaveHeaderLength32Bits = %lu, Format 0x%x", pstAudioWaveHeader->ulWaveHeaderLength32Bits,pstAudioWaveHeader->usWaveHeaderFmt16Bits);
+    }
+    do {
+        READ_FROM_FILE_OR_RETURN(&pstAudioWaveHeader->ulDataId32Bits, fpInAudioFile, 4);
+        READ_FROM_FILE_OR_RETURN(&pstAudioWaveHeader->ulDataLength32Bits, fpInAudioFile, 4);
+
+        if (pstAudioWaveHeader->ulDataId32Bits == WAV_HEADER_DC_ID_HEX) {
+            break;
+        }
+        if (fseek( fpInAudioFile, pstAudioWaveHeader->ulDataLength32Bits, SEEK_CUR)) {
+            fprintf(stderr,"Incomplete chunk found WAV file.");
+
+            fseek( fpInAudioFile, 0, SEEK_SET);
+            return -1;
+        }
+    } while(1);
+
+    return 0;
+}
+#endif //LE_MODE
 
 static int getUserSelection (void)
 {
@@ -599,7 +765,393 @@ BTRMGR_Result_t eventCallback (BTRMGR_EventMessage_t event)
                                       
     return BTRMGR_RESULT_SUCCESS;
 }
+#ifndef LE_MODE
+// returns 0 if there are no valid devices or if there is a device streaming out - otherwise returns 1 and copies the connected but not playing device
+// NOTE: it is not possible for more than one device to be in this state as bluez will only negotiate one device for the sbc codec
+static unsigned char getValidForStreamOutDevice(BTRMgrDeviceHandle * connectedButNotPlayingLiveDevice)
+{
+    //check connected devices to see if StartAudioStreamingOut has been called on any
+    BTRMGR_ConnectedDevicesList_t connectedDevices;
+    BTRMGR_PairedDevicesList_t pairedDevices;
+    BTRMGR_Result_t ret = BTRMGR_RESULT_SUCCESS;
+    unsigned char playingDeviceFound = 0;
+    *connectedButNotPlayingLiveDevice = 0;
+    MEMSET_S(&connectedDevices, sizeof(connectedDevices), 0, sizeof(connectedDevices));
+    ret = BTRMGR_GetConnectedDevices(0, &connectedDevices);
+    if (ret != BTRMGR_RESULT_SUCCESS)
+    {
+        printf("Could not get paired devices\n");
+    }
+    for (unsigned char i = 0; i < connectedDevices.m_numOfDevices; i++)
+    {
+        if ((connectedDevices.m_deviceProperty[i].m_deviceType == BTRMGR_DEVICE_TYPE_WEARABLE_HEADSET) &&
+        (connectedDevices.m_deviceProperty[i].m_deviceType == BTRMGR_DEVICE_TYPE_HANDSFREE) &&
+        (connectedDevices.m_deviceProperty[i].m_deviceType == BTRMGR_DEVICE_TYPE_LOUDSPEAKER) &&
+        (connectedDevices.m_deviceProperty[i].m_deviceType == BTRMGR_DEVICE_TYPE_HEADPHONES) &&
+        (connectedDevices.m_deviceProperty[i].m_deviceType == BTRMGR_DEVICE_TYPE_PORTABLE_AUDIO) &&
+        (connectedDevices.m_deviceProperty[i].m_deviceType == BTRMGR_DEVICE_TYPE_CAR_AUDIO) &&
+        (connectedDevices.m_deviceProperty[i].m_deviceType == BTRMGR_DEVICE_TYPE_HIFI_AUDIO_DEVICE)) {
+            printf("There is a device already streaming out (%lld, %s) - use main menu to disconnect this device and connect the expected device\n", connectedDevices.m_deviceProperty[i].m_deviceHandle, connectedDevices.m_deviceProperty[i].m_name);
+            playingDeviceFound = 1;
+            break;
+        }
+    }
+    if (playingDeviceFound)
+        return 0;
 
+    MEMSET_S(&pairedDevices, sizeof(pairedDevices), 0, sizeof(pairedDevices));
+    ret = BTRMGR_GetPairedDevices(0, &pairedDevices);
+    for (unsigned char i = 0; i < pairedDevices.m_numOfDevices; i++)
+    {
+        if ((pairedDevices.m_deviceProperty[i].m_deviceType == BTRMGR_DEVICE_TYPE_WEARABLE_HEADSET) ||
+        (pairedDevices.m_deviceProperty[i].m_deviceType == BTRMGR_DEVICE_TYPE_HANDSFREE) ||
+        (pairedDevices.m_deviceProperty[i].m_deviceType == BTRMGR_DEVICE_TYPE_LOUDSPEAKER) ||
+        (pairedDevices.m_deviceProperty[i].m_deviceType == BTRMGR_DEVICE_TYPE_HEADPHONES) ||
+        (pairedDevices.m_deviceProperty[i].m_deviceType == BTRMGR_DEVICE_TYPE_PORTABLE_AUDIO) ||
+        (pairedDevices.m_deviceProperty[i].m_deviceType == BTRMGR_DEVICE_TYPE_CAR_AUDIO) ||
+        (pairedDevices.m_deviceProperty[i].m_deviceType == BTRMGR_DEVICE_TYPE_HIFI_AUDIO_DEVICE)) {
+            if(pairedDevices.m_deviceProperty[i].m_isConnected)
+            {
+                printf("Device found: %lld - %s - %s\n", pairedDevices.m_deviceProperty[i].m_deviceHandle, pairedDevices.m_deviceProperty[i].m_deviceAddress, pairedDevices.m_deviceProperty[i].m_name);
+                *connectedButNotPlayingLiveDevice = pairedDevices.m_deviceProperty[i].m_deviceHandle;
+                return 1;
+            }
+        }
+    }
+    printf("No audio device connected, use the main menu to connect a device\n");
+        return 0;
+}
+
+void*
+doDataCapture (
+    void* ptr
+) {
+    stBTRMgrCapSoHdl   * hBTRMgrSoCap = NULL;
+    int*                penCapThreadExitStatus = malloc(sizeof(int));
+
+    FILE*           inFileFp        = NULL;
+    char*           inDataBuf       = NULL;
+    int             inFileBytesLeft = 0;
+    int             inBytesToEncode = 0;
+    int             inBufSize       = IN_BUF_SIZE;
+    int             listenSock   = -1, audioOutSock = -1;
+
+    struct timeval tv;
+    unsigned long int    prevTime = 0, currTime = 0;
+    unsigned long int    sleepTime = 0, processingTime = 0;
+    unsigned int    inSampleRate    = 0;
+    unsigned int    inChannels      = 0;
+    unsigned int    inBitsPerSample = 0;
+    unsigned long   ui64StartLocation = 0;
+
+    int fileTotalMinutes = 0;
+    int fileTotalSeconds = 0;
+    hBTRMgrSoCap = (stBTRMgrCapSoHdl*) ptr;
+    printf("%s \n", "Capture Thread Started");
+    fileTotalMinutes = ((hBTRMgrSoCap->inFileBytesLeft) / 192000) / 60;
+    fileTotalSeconds = ((hBTRMgrSoCap->inFileBytesLeft) / 192000) % 60;
+    if (!hBTRMgrSoCap) {
+        fprintf(stderr, "Capture thread failure - BTRMgr Capture not initialized\n");
+        *penCapThreadExitStatus = -1;
+        return (void*)penCapThreadExitStatus;
+    }
+
+    inFileFp        = hBTRMgrSoCap->inFileFp; 
+    inDataBuf       = hBTRMgrSoCap->inDataBuf;
+    inFileBytesLeft = hBTRMgrSoCap->inFileBytesLeft;
+    inBytesToEncode = hBTRMgrSoCap->inBytesToEncode;
+    inBufSize       = hBTRMgrSoCap->inBufSize;
+    listenSock      = hBTRMgrSoCap->i32audioOutSock;
+
+    inSampleRate    = hBTRMgrSoCap->inSampleRate;
+    inChannels      = hBTRMgrSoCap->inChannels;
+    inBitsPerSample = hBTRMgrSoCap->inBitsPerSample;
+
+    if (inSampleRate && inChannels && inBitsPerSample)
+        sleepTime = inBytesToEncode * 1000000.0/((float)inSampleRate * inChannels * inBitsPerSample/8);
+    else
+        sleepTime = 0;
+
+    printf("Waiting for a connection to be established...\n");
+    audioOutSock = accept(listenSock, NULL, NULL);
+    if (audioOutSock < 0)
+    {
+        printf("Accept failed: %d", errno);
+    }
+    printf("Accept returned: %d\n", audioOutSock);
+    sleep(1);
+    printf("Connection established\n");
+
+    ui64StartLocation = ftell(inFileFp);
+    do {
+
+        fseek(inFileFp, ui64StartLocation, SEEK_SET);
+        inFileBytesLeft = hBTRMgrSoCap->inFileBytesLeft;
+        inBytesToEncode = hBTRMgrSoCap->inBytesToEncode;
+        printf("Entering read loop\n");
+
+        //write 1 second worth of audio
+        char * tmpbuf = malloc(192000);
+        memset(tmpbuf, '\0', 192000);
+        send(audioOutSock, (const void *) tmpbuf, 192000, 0);
+        free(tmpbuf);
+        while (inFileBytesLeft) {
+            gettimeofday(&tv,NULL);
+            prevTime = (1000000 * tv.tv_sec) + tv.tv_usec;
+
+            if (inFileBytesLeft < inBufSize)
+                inBytesToEncode = inFileBytesLeft;
+            if (fread (inDataBuf, inBytesToEncode, 1, inFileFp) != 1) {
+                fprintf(stderr, "\nReached end of file\n");
+            }
+            send(audioOutSock, (const void *) inDataBuf, inBytesToEncode, 0);
+            inFileBytesLeft -= inBytesToEncode;
+            gettimeofday(&tv,NULL);
+
+            currTime = (1000000 * tv.tv_sec) + tv.tv_usec;
+
+            processingTime = currTime - prevTime;
+
+            printf("\rPlaying file: %02d:%02d / %02d:%02d", ((hBTRMgrSoCap->inFileBytesLeft - inFileBytesLeft) / 192000) / 60, ((hBTRMgrSoCap->inFileBytesLeft - inFileBytesLeft) / 192000) % 60, fileTotalMinutes, fileTotalSeconds);
+            fflush(stdout);
+            if (sleepTime - 1000 > processingTime) {
+                // Forced rate control to send data at a required interval. Default- disabled
+                // printf("inBytesToEncode = %d sleeptime = %lu Processing =%lu\n", inBytesToEncode, sleepTime - processingTime -500, processingTime);
+                usleep(sleepTime - processingTime - 1000);
+
+            }
+            else {
+                // printf("inBytesToEncode = %d sleeptime = 0 Processing =%lu\n", inBytesToEncode, processingTime);
+            }
+
+        }
+        printf("\n");
+    } while (hBTRMgrSoCap->ui8loop);
+    close(audioOutSock);
+    *penCapThreadExitStatus = 0;
+    return (void*)penCapThreadExitStatus;
+}
+
+static void playWavFile(char * fname, BTRMgrDeviceHandle device, BTRMGR_MediaStreamInfo_t * codecWrapper,int dataPath, int writeMtu, int delay, unsigned char loop)
+{
+    if (!fname || dataPath == -1)
+    {
+        printf("Error: invalid args, cannot stream\n");
+    }
+    FILE * fp = fopen(fname, "rb");
+    int inFileBytesLeft;
+    stAudioWavHeader lstAudioWavHeader;
+    int inBytesToEncode = IN_BUF_SIZE;
+    char * inDataBuf = NULL;
+    GThread*    dataCapThread = NULL;
+    void*      penDataCapThreadExitStatus = NULL;
+    stBTRMgrCapSoHdl lstBTRMgrCapSoHdl;
+    BTRMGR_MediaStreamInfo_t lstBtrMgrAudioInfo;
+    int audioOutSock = -1;
+    struct sockaddr_un stsockaddr;
+    unsigned int lui32OutByteRate;
+    double lfOutMtuTimemSec;
+    unsigned int lui32InByteRate;
+    unsigned int usableMtu;
+
+
+    //the tool may be exited ungracefully make sure there isn't a socket left over from previous stream
+    remove(BTRMGRTEST_AUDIO_OUT_FP);
+
+    STRCPY_S(stsockaddr.sun_path, strlen(BTRMGRTEST_AUDIO_OUT_FP) + 1, BTRMGRTEST_AUDIO_OUT_FP );
+    stsockaddr.sun_family = AF_UNIX;
+
+    if (!fp)
+    {
+        printf("File name %s which was entered is not valid\n", fname);
+        return;
+    }
+    fseek(fp, 0, SEEK_END);
+    inFileBytesLeft = ftell(fp);
+    fseek(fp, 0, SEEK_SET);
+
+    if (extractWavHeader(fp, &lstAudioWavHeader))
+    {
+        printf("Error: Invalid output file\n");
+        fclose(fp);
+        return;
+    }
+    lstBtrMgrAudioInfo.m_codec = BTRMGR_DEV_MEDIA_TYPE_PCM;
+    lstBtrMgrAudioInfo.m_pcmInfo.m_channelMode = BTRMGR_DEV_MEDIA_CHANNEL_STEREO;
+    lstBtrMgrAudioInfo.m_pcmInfo.m_freq = 48000;
+    lstBtrMgrAudioInfo.m_pcmInfo.m_format = 16;
+
+    //calculate correct buffer size
+    usableMtu        = floor((writeMtu - PACKET_OVERHEAD_SIZE)/codecWrapper->m_sbcInfo.m_frameLen) * codecWrapper->m_sbcInfo.m_frameLen;
+
+    lui32OutByteRate = (codecWrapper->m_sbcInfo.m_bitrate * 1024) / 8;
+    lfOutMtuTimemSec = ((usableMtu) * 1024.0) / lui32OutByteRate;
+    lui32InByteRate  = (codecWrapper->m_sbcInfo.m_blockLength/8) * 2 * codecWrapper->m_sbcInfo.m_freq;
+    inBytesToEncode  = (lui32InByteRate * lfOutMtuTimemSec)/1000;
+    printf("Calculated buffer size at %d\n", inBytesToEncode);
+    //set up audio out socket
+    audioOutSock = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (audioOutSock < 0)
+    {
+        printf("Could not open socket at %s\n", BTRMGRTEST_AUDIO_OUT_FP);
+        return;
+    }
+    if (bind(audioOutSock, (struct sockaddr *) &stsockaddr, sizeof(stsockaddr)) == -1)
+    {
+        printf("Failed to bind socket, error: %d\n", errno);
+        return;
+    }
+
+    if(listen(audioOutSock, 3) == -1)
+    {
+        printf("Failed to listen on socket, errno: %d\n", errno);
+        close(audioOutSock);
+        return;
+    }
+    inDataBuf = malloc(inBytesToEncode);
+    if (!inDataBuf)
+    {
+        printf("Could not allocate memory\n");
+        close(audioOutSock);
+        return;
+    }
+    lstBTRMgrCapSoHdl.inFileFp        = fp;
+    lstBTRMgrCapSoHdl.inDataBuf       = inDataBuf;
+    lstBTRMgrCapSoHdl.inFileBytesLeft = inFileBytesLeft;
+    lstBTRMgrCapSoHdl.inBytesToEncode = inBytesToEncode;
+    lstBTRMgrCapSoHdl.inBufSize       = inBytesToEncode;
+    lstBTRMgrCapSoHdl.inBitsPerSample = 16;     //TODO: Get from Wav file
+    lstBTRMgrCapSoHdl.inChannels      = 2;      //TODO: Get from Wav file
+    lstBTRMgrCapSoHdl.inSampleRate    = 48000;  //TODO: Get from Wav file
+    lstBTRMgrCapSoHdl.ui8loop         = loop;
+    lstBTRMgrCapSoHdl.i32audioOutSock = audioOutSock;
+
+
+    if((dataCapThread = g_thread_new(NULL, doDataCapture, (void*)&lstBTRMgrCapSoHdl)) == NULL) {
+        fprintf(stderr, "Failed to create data Capture Thread\n");
+        return;
+    }
+    printf("Getting btmgr to start sending audio from the provided socket path\n");
+    BTRMGR_StartSendingAudioFromFile(0, device, codecWrapper, &lstBtrMgrAudioInfo, dataPath, writeMtu, delay,  BTRMGRTEST_AUDIO_OUT_FP);    
+
+    penDataCapThreadExitStatus = g_thread_join(dataCapThread);
+    (void)penDataCapThreadExitStatus;
+    dataCapThread = NULL; //Revisit
+
+    close(audioOutSock);
+    unlink(BTRMGRTEST_AUDIO_OUT_FP);
+    BTRMGR_StopSendingAudioFromFile();
+    printf("Stopped btmgr streaming out\n");
+    fclose(fp);
+    remove(BTRMGRTEST_AUDIO_OUT_FP);
+
+    return;
+}
+static void streamInOutSubmenu(void)
+{
+    int option = 0;
+    BTRMgrDeviceHandle targetDevice;
+    int dataPath = -1;
+    int readmtu = -1;
+    int writemtu = -1;
+    unsigned int delay = -1;
+    unsigned short i = 0;
+    BTRMGR_MediaStreamInfo_t codecWrapper;
+    char filePathStr[BTRMGR_MAX_STR_LEN] = {'\0'}, ch;
+    MEMSET_S(&codecWrapper, sizeof(BTRMGR_MediaStreamInfo_t), 0, sizeof(BTRMGR_MediaStreamInfo_t));
+    do
+    {
+        streamInOutOptions();
+        option = getUserSelection();
+        switch (option)
+        {
+            case 1:
+                //check connected devices to see if there is a device already playing
+                getValidForStreamOutDevice(&targetDevice);
+               //check paired devices to see if there are any paired devices that are connected
+                break;
+            case 2: // acquire data path
+                if (!getValidForStreamOutDevice(&targetDevice))
+                    continue;
+                printf("Getting data path and configuration data for streaming a file out - %lld\n", targetDevice);
+                if (BTRMGR_GetDataPathAndConfigurationForStreamOut(0, targetDevice, &dataPath, &readmtu, &writemtu, &delay, &codecWrapper) == BTRMGR_RESULT_SUCCESS)
+                    printf("Successfully received data \n");
+                else
+                    printf("Could not get data path or streaming information\n");
+                break;
+            case 3: // release data path
+                if (!getValidForStreamOutDevice(&targetDevice))
+                    continue;
+
+                if (dataPath == -1)
+                {
+                    printf("Data path not available, no data path to release\n");
+                    continue;
+                }
+                if(BTRMGR_ReleaseDataPathForStreamOut(0, targetDevice))
+                {
+                    printf("Data path successfully released\n");
+                    dataPath = -1;
+                    readmtu = -1;
+                    writemtu = -1;
+                    delay = -1;
+                    MEMSET_S(&codecWrapper, sizeof(codecWrapper), 0, sizeof(codecWrapper));
+                }
+                else {
+                    printf("Failed to release data path");
+                }
+                break;
+            case 4: //wav file
+                if (!getValidForStreamOutDevice(&targetDevice))
+                    continue;
+                printf("Enter file path of wav file:\n");
+                i = 0;
+                MEMSET_S(filePathStr, BTRMGR_MAX_STR_LEN, '\0', BTRMGR_MAX_STR_LEN);
+                for (i=0; (i < BTRMGR_MAX_STR_LEN) && ((ch = getchar()) != '\n'); i++)
+                {
+                    filePathStr[i] = ch;
+                }
+                playWavFile(filePathStr, targetDevice, &codecWrapper, dataPath, writemtu, delay, 0);
+
+
+                break;
+                break;
+            case 5: // wav file (looped forever)
+                if (!getValidForStreamOutDevice(&targetDevice))
+                    continue;
+                printf("Enter file path of wav file:\n");
+                i = 0;
+                MEMSET_S(filePathStr, BTRMGR_MAX_STR_LEN, '\0', BTRMGR_MAX_STR_LEN);
+                for (i=0; (i < BTRMGR_MAX_STR_LEN) && ((ch = getchar()) != '\n'); i++)
+                {
+                    filePathStr[i] = ch;
+                }
+                playWavFile(filePathStr, targetDevice, &codecWrapper, dataPath, writemtu, delay, 1);
+
+                break;
+            case 6:
+                printf("Will release data path as menu is exited - device should stay connected\n");
+                if (dataPath == -1)
+                {
+                    break;
+                }
+                if(BTRMGR_ReleaseDataPathForStreamOut(0, targetDevice))
+                {
+                    printf("Data path successfully released\n");
+                    dataPath = -1;
+                    readmtu = -1;
+                    writemtu = -1;
+                    delay = -1;
+                    MEMSET_S(&codecWrapper, sizeof(codecWrapper), 0, sizeof(codecWrapper));
+                }
+                break;
+            default:
+                printf("\nInvalid option!\n\n");
+                break;
+        }
+    } while (option != 6);
+}
+#endif //LE_MODE
 
 int main(int argc, char *argv[])
 {
@@ -1976,6 +2528,9 @@ int main(int argc, char *argv[])
                         printf("\nCall Failed : %d\n", rc);
                     }
                 }
+                break;
+            case 64:
+                streamInOutSubmenu();
                 break;
 #endif //LE_MODE
             case 59:
