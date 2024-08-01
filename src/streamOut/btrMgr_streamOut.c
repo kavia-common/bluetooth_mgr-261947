@@ -386,10 +386,11 @@ BTRMgr_SO_UpdateDelayDynamically (
     unsigned int            ui16DeviceDelay
 ) {
     unsigned int newDelay;
+    stBTRMgrSOHdl*  pstBtrMgrSoHdl = (stBTRMgrSOHdl*)hBTRMgrSoHdl;
     //calculate new delay
-    BTRMgr_SO_GstCalculateDelayNeeded(hBTRMgrSoHdl, ui16DeviceDelay, &newDelay);
+    BTRMgr_SO_GstCalculateDelayNeeded(pstBtrMgrSoHdl->hBTRMgrSoGstHdl, ui16DeviceDelay, &newDelay);
     //set new delay
-    BTMgr_SO_GstSetDelay(hBTRMgrSoHdl, newDelay);
+    BTMgr_SO_GstSetDelay(pstBtrMgrSoHdl->hBTRMgrSoGstHdl, newDelay);
     return eBTRMgrSuccess;
 }
 
