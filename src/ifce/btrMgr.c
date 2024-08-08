@@ -86,6 +86,7 @@
 #define MAX_FIRMWARE_FILES                           5
 #define BTRMGR_DISCONNECT_CLEAR_STATUS_TIME_INTERVAL 10
 #define BTRMGR_POST_OUT_OF_RANGE_HOLD_OFF_TIME       6
+#define BTRMGR_POST_DEVICE_FOUND_EVENT_WAIT_TIME     3
 #define BTMGR_FLUSH_TIMEOUT_INTERVAL_MS 100
 #define BTMGR_FLUSH_TIMEOUT_LARGE_MTU_INTERVAL_MS 255
 #define BTMGR_LARGE_MTU_THRESHOLD 800
@@ -198,6 +199,7 @@ static volatile guint                   gDisconnTimeoutRef          = 0;
 static volatile unsigned int            gIsAdapterDiscovering       = 0;
 static volatile guint                   deviceActstChangeTimeOutRef = 0;
 static volatile guint                   gOORTimeOutRef              = 0;
+static volatile guint                   gDeviceFoundEvtTimeOutRef   = 0;
 unsigned int                            CheckStatusRetryCount       = 0;
 
 static BTRMGR_DeviceOperationType_t     gBgDiscoveryType            = BTRMGR_DEVICE_OP_TYPE_UNKNOWN;
@@ -437,6 +439,7 @@ static gboolean btrMgr_PairCompleteRstTimerCb (gpointer gptr);
 static gboolean btrmgr_DisconnectDeviceTimerCb (gpointer gptr);
 static gboolean btrMgr_CheckDisconnectionStatus (gpointer gptr);
 static gboolean btrMgr_PostOutOfRangeHoldOffTimerCb(gpointer user_data);
+static gboolean btrMgr_PostDeviceFoundEvtTimerCb (gpointer user_data);
 #ifdef RDKTV_PERSIST_VOLUME_SKY
 static gboolean btrMgr_SetVolumeHoldOffTimerCb (gpointer gptr);
 static gboolean ResetVolumeUpdateFlagCb(gpointer data);
@@ -8368,6 +8371,18 @@ static gboolean btrMgr_SetVolumeHoldOffTimerCb(gpointer user_data)
     return G_SOURCE_REMOVE;
 }
 #endif
+static gboolean btrMgr_PostDeviceFoundEvtTimerCb (gpointer user_data)
+{
+    BTRMGR_EventMessage_t   lstEventMessage;
+    stBTRCoreDevStatusCBInfo *cb_data = (stBTRCoreDevStatusCBInfo*)user_data;
+    BTRMGRLOG_DEBUG("Posting Device Found Event ..\n");
+    btrMgr_MapDevstatusInfoToEventInfo ((void *)cb_data, &lstEventMessage, BTRMGR_EVENT_DEVICE_FOUND);
+    if (gfpcBBTRMgrEventOut) {
+        gfpcBBTRMgrEventOut(lstEventMessage);
+    }
+    return G_SOURCE_REMOVE;
+}
+
 static gboolean btrMgr_PostOutOfRangeHoldOffTimerCb(gpointer user_data)
 {
     BTRMGR_EventMessage_t   lstEventMessage;
@@ -8744,6 +8759,7 @@ btrMgr_DeviceStatusCb (
             break;
         case enBTRCoreDevStConnected:               /*  notify user device back   */
             if (enBTRCoreDevStLost == p_StatusCB->eDevicePrevState || enBTRCoreDevStPaired == p_StatusCB->eDevicePrevState) {
+                gboolean IsAudioDevice = FALSE;
 #ifndef LE_MODE
                 if (gIsAudOutStartupInProgress != BTRMGR_STARTUP_AUD_INPROGRESS) {
 #endif
@@ -8757,6 +8773,7 @@ btrMgr_DeviceStatusCb (
                         (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_PORTABLE_AUDIO)    ||
                         (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_CAR_AUDIO)         ||
                         (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HIFI_AUDIO_DEVICE) ){
+                        IsAudioDevice = TRUE;
 
                         if (lstEventMessage.m_pairedDevice.m_isLastConnectedDevice) {
                             btrMgr_PreCheckDiscoveryStatus (0, BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT);
@@ -8769,6 +8786,23 @@ btrMgr_DeviceStatusCb (
                             ghBTRMgrDevHdlVolSetupInProgress = lstEventMessage.m_pairedDevice.m_deviceHandle;
                         }
 #endif
+                        /* TODO : Generic API should be created to create and destroy the timers in different context */
+                        if (gDeviceFoundEvtTimeOutRef) {
+                            BTRMGRLOG_DEBUG ("Cancelling previous Device Found Event TimeOut Session : %u\n", gDeviceFoundEvtTimeOutRef);
+                            g_source_destroy(g_main_context_find_source_by_id(gmainContext, gDeviceFoundEvtTimeOutRef));
+                            gDeviceFoundEvtTimeOutRef = 0;
+                        }
+
+                        GSource* source = g_timeout_source_new(BTRMGR_POST_DEVICE_FOUND_EVENT_WAIT_TIME * 1000);
+                        g_source_set_priority(source, G_PRIORITY_DEFAULT);
+                        g_source_set_callback(source, (GSourceFunc)btrMgr_PostDeviceFoundEvtTimerCb , (gpointer)p_StatusCB, NULL);
+
+                        gDeviceFoundEvtTimeOutRef = g_source_attach(source, gmainContext);
+                        g_source_unref(source);
+
+                        if (gDeviceFoundEvtTimeOutRef!= 0) {
+                            BTRMGRLOG_DEBUG ("Triggered Post Device Found Event Wait time : %u\n", gDeviceFoundEvtTimeOutRef);
+                        }
                     }
                     else if ((lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID) ||
                              (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID_GAMEPAD)) {
@@ -8793,12 +8827,11 @@ btrMgr_DeviceStatusCb (
                               lstEventMessage.m_eventType = BTRMGR_EVENT_DEVICE_CONNECTION_COMPLETE;
                     }
 #endif
-
-                    BTRMGRLOG_INFO(">>>> Event Device Type - %d p_StatusCB->eDeviceType - %d <<<<<",lstEventMessage.m_pairedDevice.m_deviceType,p_StatusCB->eDeviceType);
-
-                    if (gfpcBBTRMgrEventOut) {
+                    /* Skipped posting the DEVICE FOUND event for audio devices as the event will be posted in a timer callback with the delay of 3 seconds. */
+                    if (gfpcBBTRMgrEventOut && IsAudioDevice != TRUE) {
                         gfpcBBTRMgrEventOut(lstEventMessage);  /* Post a callback */
                     }
+                    BTRMGRLOG_INFO("Device Found event posted Device Type - %d p_StatusCB->eDeviceType - %d \n",lstEventMessage.m_pairedDevice.m_deviceType,p_StatusCB->eDeviceType);
 
                     if (doPostCheck) {
                         btrMgr_PostCheckDiscoveryStatus (0, BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT);
@@ -9556,13 +9589,30 @@ btrMgr_ConnectionInAuthenticationCb (
                         usleep(50000);
                     } while ((gEventRespReceived == 0) && (--ui32sleepIdx));
 
+#ifndef AUTO_CONNECT_ENABLED
                     gEventRespReceived = 0;
+#endif
                 }
 #ifndef LE_MODE
             }
 #endif
-            BTRMGRLOG_WARN ("Incoming Connection accepted\n");
-            *api32ConnInAuthResp = 1;
+#ifdef AUTO_CONNECT_ENABLED
+        if (gEventRespReceived == 0) {
+            BTRMGRLOG_INFO("External connection response not received from UI Audio Out device, So rejecting the incoming connection\n");
+            *api32ConnInAuthResp = 0;
+        } else {
+            *api32ConnInAuthResp = gAcceptConnection;
+            if (gAcceptConnection) {
+                BTRMGRLOG_INFO ("Incoming Connection accepted for Audio Out device based on the response from UI\n");
+            } else {
+                BTRMGRLOG_INFO ("Incoming Connection rejected for Audio Out device based on the response from UI\n");
+            }
+            gEventRespReceived = 0;
+        }
+#else
+        BTRMGRLOG_WARN ("Incoming Connection accepted\n");
+        *api32ConnInAuthResp = 1;
+#endif
         }
         else {
             BTRMGRLOG_ERROR ("Incoming Connection denied\n");

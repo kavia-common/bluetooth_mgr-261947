@@ -2180,12 +2180,6 @@ btrMgrdeviceCallback (
 
             MEMCPY_S(&newEvent,sizeof(BTRMGR_EventMessage_t), pReceivedEvent, sizeof(BTRMGR_EventMessage_t));
 
-            if (BTRMGR_IARM_EVENT_DEVICE_FOUND == eventId && newEvent.m_pairedDevice.m_deviceType != BTRMGR_DEVICE_TYPE_HID && newEvent.m_pairedDevice.m_deviceType != BTRMGR_DEVICE_TYPE_HID_GAMEPAD) {
-                //TODO: Delay posting device found event to XRE by 3 secs
-                //TODO: Should be part of btrMgr not the ext-interface
-                sleep(3); 
-            }
-
             if (m_eventCallbackFunction)
                 m_eventCallbackFunction (newEvent);
               
