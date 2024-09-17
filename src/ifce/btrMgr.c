@@ -9046,7 +9046,6 @@ btrMgr_DeviceStatusCb (
             break;
         case enBTRCoreDevStConnected:               /*  notify user device back   */
             if (enBTRCoreDevStLost == p_StatusCB->eDevicePrevState || enBTRCoreDevStPaired == p_StatusCB->eDevicePrevState) {
-                gboolean IsAudioDevice = FALSE;
 #ifndef LE_MODE
                 if (gIsAudOutStartupInProgress != BTRMGR_STARTUP_AUD_INPROGRESS) {
 #endif
@@ -9060,7 +9059,6 @@ btrMgr_DeviceStatusCb (
                         (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_PORTABLE_AUDIO)    ||
                         (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_CAR_AUDIO)         ||
                         (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HIFI_AUDIO_DEVICE) ){
-                        IsAudioDevice = TRUE;
 
                         if (lstEventMessage.m_pairedDevice.m_isLastConnectedDevice) {
                             btrMgr_PreCheckDiscoveryStatus (0, BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT);
@@ -9073,23 +9071,6 @@ btrMgr_DeviceStatusCb (
                             ghBTRMgrDevHdlVolSetupInProgress = lstEventMessage.m_pairedDevice.m_deviceHandle;
                         }
 #endif
-                        /* TODO : Generic API should be created to create and destroy the timers in different context */
-                        if (gDeviceFoundEvtTimeOutRef) {
-                            BTRMGRLOG_DEBUG ("Cancelling previous Device Found Event TimeOut Session : %u\n", gDeviceFoundEvtTimeOutRef);
-                            g_source_destroy(g_main_context_find_source_by_id(gmainContext, gDeviceFoundEvtTimeOutRef));
-                            gDeviceFoundEvtTimeOutRef = 0;
-                        }
-
-                        GSource* source = g_timeout_source_new(BTRMGR_POST_DEVICE_FOUND_EVENT_WAIT_TIME * 1000);
-                        g_source_set_priority(source, G_PRIORITY_DEFAULT);
-                        g_source_set_callback(source, (GSourceFunc)btrMgr_PostDeviceFoundEvtTimerCb , (gpointer)p_StatusCB, NULL);
-
-                        gDeviceFoundEvtTimeOutRef = g_source_attach(source, gmainContext);
-                        g_source_unref(source);
-
-                        if (gDeviceFoundEvtTimeOutRef!= 0) {
-                            BTRMGRLOG_DEBUG ("Triggered Post Device Found Event Wait time : %u\n", gDeviceFoundEvtTimeOutRef);
-                        }
                     }
                     else if ((lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID) ||
                              (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID_GAMEPAD)) {
@@ -9114,9 +9095,22 @@ btrMgr_DeviceStatusCb (
                               lstEventMessage.m_eventType = BTRMGR_EVENT_DEVICE_CONNECTION_COMPLETE;
                     }
 #endif
-                    /* Skipped posting the DEVICE FOUND event for audio devices as the event will be posted in a timer callback with the delay of 3 seconds. */
-                    if (gfpcBBTRMgrEventOut && IsAudioDevice != TRUE) {
-                        gfpcBBTRMgrEventOut(lstEventMessage);  /* Post a callback */
+                    /* TODO : Generic API should be created to create and destroy the timers in different context */
+                    if (gDeviceFoundEvtTimeOutRef) {
+                        BTRMGRLOG_DEBUG ("Cancelling previous Device Found Event TimeOut Session : %u\n", gDeviceFoundEvtTimeOutRef);
+                        g_source_destroy(g_main_context_find_source_by_id(gmainContext, gDeviceFoundEvtTimeOutRef));
+                        gDeviceFoundEvtTimeOutRef = 0;
+                    }
+
+                    GSource* source = g_timeout_source_new(BTRMGR_POST_DEVICE_FOUND_EVENT_WAIT_TIME * 1000);
+                    g_source_set_priority(source, G_PRIORITY_DEFAULT);
+                    g_source_set_callback(source, (GSourceFunc)btrMgr_PostDeviceFoundEvtTimerCb , (gpointer)p_StatusCB, NULL);
+
+                    gDeviceFoundEvtTimeOutRef = g_source_attach(source, gmainContext);
+                    g_source_unref(source);
+
+                    if (gDeviceFoundEvtTimeOutRef!= 0) {
+                        BTRMGRLOG_DEBUG ("Triggered Post Device Found Event Wait time : %u\n", gDeviceFoundEvtTimeOutRef);
                     }
                     BTRMGRLOG_INFO("Device Found event posted Device Type - %d p_StatusCB->eDeviceType - %d \n",lstEventMessage.m_pairedDevice.m_deviceType,p_StatusCB->eDeviceType);
 
