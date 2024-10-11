@@ -9125,7 +9125,7 @@ btrMgr_DeviceStatusCb (
                BTRMGRLOG_INFO("Disconnect Process is going on for this HID device, So not required to post connection completion event ...\n");
                break;
             }
-            else if (enBTRCoreDevStInitialized != p_StatusCB->eDevicePrevState && p_StatusCB->deviceId != ghBTRMgrDevHdlLastDisconnected) {
+            else if (enBTRCoreDevStInitialized != p_StatusCB->eDevicePrevState && (p_StatusCB->deviceId != ghBTRMgrDevHdlLastDisconnected || ghBTRMgrDevHdlConnInProgress == p_StatusCB->deviceId)) {
                 btrMgr_MapDevstatusInfoToEventInfo ((void*)p_StatusCB, &lstEventMessage, BTRMGR_EVENT_DEVICE_CONNECTION_COMPLETE);
                 lstEventMessage.m_pairedDevice.m_isConnected = 1;
 
