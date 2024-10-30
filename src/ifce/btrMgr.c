@@ -1800,9 +1800,9 @@ btrMgr_MapDevstatusInfoToEventInfo (
 
     if (type == BTRMGR_EVENT_DEVICE_DISCOVERY_UPDATE) {
         apstEventMessage->m_discoveredDevice.m_deviceHandle      = ((stBTRCoreBTDevice*)p_StatusCB)->tDeviceId;
-        apstEventMessage->m_discoveredDevice.m_signalLevel       = ((stBTRCoreBTDevice*)p_StatusCB)->i32RSSI;
+        apstEventMessage->m_discoveredDevice.m_signalLevel       = btrMgr_MapSignalStrengthToRSSI(((stBTRCoreBTDevice*)p_StatusCB)->i32RSSI);
         apstEventMessage->m_discoveredDevice.m_deviceType        = btrMgr_MapDeviceTypeFromCore(((stBTRCoreBTDevice*)p_StatusCB)->enDeviceType);
-        apstEventMessage->m_discoveredDevice.m_rssi              = btrMgr_MapSignalStrengthToRSSI(((stBTRCoreBTDevice*)p_StatusCB)->i32RSSI);
+        apstEventMessage->m_discoveredDevice.m_rssi              = ((stBTRCoreBTDevice*)p_StatusCB)->i32RSSI;
         apstEventMessage->m_discoveredDevice.m_isPairedDevice    = btrMgr_GetDevPaired(apstEventMessage->m_discoveredDevice.m_deviceHandle);
         if ((apstEventMessage->m_discoveredDevice.m_deviceType == BTRMGR_DEVICE_TYPE_TILE) ||
             (apstEventMessage->m_discoveredDevice.m_deviceType == BTRMGR_DEVICE_TYPE_XBB)) {
@@ -4743,8 +4743,8 @@ BTRMGR_GetDiscoveredDevices_Internal (
                 lpstBtrMgrSDevice = &pDiscoveredDevices->m_deviceProperty[j];
 
                 lpstBtrMgrSDevice->m_deviceHandle   = lstBtrCoreListOfSDevices.devices[i].tDeviceId;
-                lpstBtrMgrSDevice->m_signalLevel    = lstBtrCoreListOfSDevices.devices[i].i32RSSI;
-                lpstBtrMgrSDevice->m_rssi           = btrMgr_MapSignalStrengthToRSSI (lstBtrCoreListOfSDevices.devices[i].i32RSSI);
+                lpstBtrMgrSDevice->m_rssi           = lstBtrCoreListOfSDevices.devices[i].i32RSSI;
+                lpstBtrMgrSDevice->m_signalLevel    = btrMgr_MapSignalStrengthToRSSI (lstBtrCoreListOfSDevices.devices[i].i32RSSI);
                 lpstBtrMgrSDevice->m_deviceType     = btrMgr_MapDeviceTypeFromCore(lstBtrCoreListOfSDevices.devices[i].enDeviceType);
                 lpstBtrMgrSDevice->m_isPairedDevice = btrMgr_GetDevPaired(lstBtrCoreListOfSDevices.devices[i].tDeviceId);
                 lpstBtrMgrSDevice->m_ui32DevClassBtSpec = lstBtrCoreListOfSDevices.devices[i].ui32DevClassBtSpec;
@@ -5748,7 +5748,8 @@ BTRMGR_GetDeviceProperties (
                         }
                     }
 
-                    pDeviceProperty->m_signalLevel = lstBtrCoreListOfSDevices.devices[i].i32RSSI;
+                    pDeviceProperty->m_rssi = lstBtrCoreListOfSDevices.devices[i].i32RSSI;
+                    pDeviceProperty->m_signalLevel = btrMgr_MapSignalStrengthToRSSI(lstBtrCoreListOfSDevices.devices[i].i32RSSI);
 
                     if (lstBtrCoreListOfSDevices.devices[i].bDeviceConnected) {
                        pDeviceProperty->m_isConnected = 1;
@@ -5764,7 +5765,7 @@ BTRMGR_GetDeviceProperties (
             BTRMGRLOG_WARN("No Device in scan list\n");
         }
     }
-    pDeviceProperty->m_rssi = btrMgr_MapSignalStrengthToRSSI (pDeviceProperty->m_signalLevel);
+    pDeviceProperty->m_signalLevel = btrMgr_MapSignalStrengthToRSSI (pDeviceProperty->m_rssi);
     
     if (!isFound) {
         BTRMGRLOG_ERROR ("Could not retrive info for this device\n");

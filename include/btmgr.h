@@ -439,8 +439,8 @@ typedef struct _BTRMGR_DevicesProperty_t {
     BTRMGR_DeviceType_t         m_deviceType;
     char                        m_name [BTRMGR_NAME_LEN_MAX];
     char                        m_deviceAddress [BTRMGR_NAME_LEN_MAX];
-    BTRMGR_RSSIValue_t          m_rssi;
-    int                         m_signalLevel;
+    int                         m_rssi;
+    BTRMGR_RSSIValue_t          m_signalLevel;
     unsigned short              m_vendorID;
     unsigned char               m_isPaired;
     unsigned char               m_isConnected; /* This must be used only when m_isPaired is TRUE */
@@ -499,8 +499,8 @@ typedef struct _BTRMGR_DiscoveredDevices_t {
     unsigned char       m_isPairedDevice;
     unsigned char       m_isConnected; /* This must be used only when m_isPaired is TRUE */
     unsigned char       m_isLowEnergyDevice;
-    BTRMGR_RSSIValue_t  m_rssi;
-    int                 m_signalLevel;
+    int                 m_rssi;
+    BTRMGR_RSSIValue_t  m_signalLevel;
     unsigned char       m_isDiscovered;
     unsigned char       m_isLastConnectedDevice;
     unsigned int        m_ui32DevClassBtSpec;
