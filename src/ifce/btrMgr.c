@@ -5665,7 +5665,7 @@ BTRMGR_GetDeviceProperties (
                   
                     if (lstBtrCoreListOfPDevices.devices[i].ui32ModaliasProductId || lstBtrCoreListOfPDevices.devices[i].ui32ModaliasVendorId || lstBtrCoreListOfPDevices.devices[i].ui32ModaliasDeviceId)
                     {
-                        snprintf(pDeviceProperty->m_modalias, BTRMGR_NAME_LEN_MAX/2 - 1, "v:%04X, p:%04X, d:%04X", lstBtrCoreListOfPDevices.devices[i].ui32ModaliasProductId, lstBtrCoreListOfPDevices.devices[i].ui32ModaliasVendorId, lstBtrCoreListOfPDevices.devices[i].ui32ModaliasDeviceId);                    
+                        snprintf(pDeviceProperty->m_modalias, BTRMGR_NAME_LEN_MAX/2 - 1, "v:%04X, p:%04X, d:%04X", lstBtrCoreListOfPDevices.devices[i].ui32ModaliasVendorId, lstBtrCoreListOfPDevices.devices[i].ui32ModaliasProductId, lstBtrCoreListOfPDevices.devices[i].ui32ModaliasDeviceId);
                     }
                     if (lstBtrCoreListOfPDevices.devices[i].ui32ModaliasDeviceId)
                     {
@@ -9076,6 +9076,8 @@ btrMgr_DeviceStatusCb (
                     else if ((lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID) ||
                              (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID_GAMEPAD)) {
                         BTRMGRLOG_DEBUG("HID Device Found ui16DevAppearanceBleSpec - %d \n",p_StatusCB->ui16DevAppearanceBleSpec);
+                        if(ghBTRMgrDevHdlLastDisconnected == lstEventMessage.m_pairedDevice.m_deviceHandle)
+                            break;
                         if (p_StatusCB->ui16DevAppearanceBleSpec == BTRMGR_HID_GAMEPAD_LE_APPEARANCE && enBTRCoreDevStLost == p_StatusCB->eDevicePrevState) {
                             int auth = 0;
                             btrMgr_IncomingConnectionAuthentication(p_StatusCB,&auth);
@@ -9935,7 +9937,8 @@ btrMgr_ConnectionInAuthenticationCb (
             !((ghBTRMgrDevHdlLastDisconnected == apstConnCbInfo->stKnownDevice.tDeviceId) &&
             ((BTRMGR_XBOX_ELITE_VENDOR_ID == MVendorId && BTRMGR_XBOX_ELITE_PRODUCT_ID == ui32MProductId) ||
             (BTRMGR_XBOX_GAMESIR_VENDOR_ID == MVendorId && BTRMGR_XBOX_GAMESIR_PRODUCT_ID == ui32MProductId) ||
-            (BTRMGR_NINTENDO_GAMESIR_VENDOR_ID == MVendorId && BTRMGR_NINTENDO_GAMESIR_PRODUCT_ID == ui32MProductId)))) {
+            (BTRMGR_NINTENDO_GAMESIR_VENDOR_ID == MVendorId && BTRMGR_NINTENDO_GAMESIR_PRODUCT_ID == ui32MProductId) ||
+            (BTRMGR_XBOX_ADAPTIVE_VENDOR_ID == MVendorId && BTRMGR_XBOX_ADAPTIVE_PRODUCT_ID == ui32MProductId)))) {
 
             if (apstConnCbInfo->stKnownDevice.tDeviceId != ghBTRMgrDevHdlPairingInProgress &&
                 apstConnCbInfo->stKnownDevice.tDeviceId != ghBTRMgrDevHdlConnInProgress) {
