@@ -87,6 +87,7 @@
 #define BTRMGR_DISCONNECT_CLEAR_STATUS_TIME_INTERVAL 10
 #define BTRMGR_POST_OUT_OF_RANGE_HOLD_OFF_TIME       6
 #define BTRMGR_POST_DEVICE_FOUND_EVENT_WAIT_TIME     3
+#define BTRMGR_CLEAR_LAST_PAIRED_STATUS_INTERVAL     (2*60)
 #define BTMGR_FLUSH_TIMEOUT_INTERVAL_MS 100
 #define BTMGR_FLUSH_TIMEOUT_LARGE_MTU_INTERVAL_MS 255
 #define BTMGR_LARGE_MTU_THRESHOLD 800
@@ -200,6 +201,7 @@ static volatile unsigned int            gIsAdapterDiscovering       = 0;
 static volatile guint                   deviceActstChangeTimeOutRef = 0;
 static volatile guint                   gOORTimeOutRef              = 0;
 static volatile guint                   gDeviceFoundEvtTimeOutRef   = 0;
+static volatile guint                   gLastPairedTimeoutRef       = 0;
 unsigned int                            CheckStatusRetryCount       = 0;
 
 static BTRMGR_DeviceOperationType_t     gBgDiscoveryType            = BTRMGR_DEVICE_OP_TYPE_UNKNOWN;
@@ -352,12 +354,14 @@ static inline void btrMgr_SetDiscoverbatteryDevicesHoldOffTimer(void);
 static inline void btrMgr_SetConnectBatteryHoldOffTimer(void);
 static inline void btrMgr_SetBatteryConnectionStatusHoldOffTimer(void);
 static inline void btrMgr_SetBatteryStartNotifyHoldOffTimer(void);
+static inline void btrMgr_SetLastPairedDeviceStatusHoldOffTimer (void);
 static inline void btrMgr_ClearBatteryConnectionStatusHoldOffTimer(void);
 static inline void btrMgr_ClearBatteryStartNotifyHoldOffTimer(void);
 static inline void btrMgr_ClearDiscoverbatteryDevicesHoldOffTimer(void);
 static inline void btrMgr_ClearConnectBatteryHoldOffTimer(void);
 static inline void btrMgr_ClearBatteryFirmwareUpgradeHoldOffTimer(void);
 static inline void btrMgr_ClearCheckFirmwareVersionHoldOffTimer(void);
+static inline void btrMgr_ClearLastPairedDeviceStatusHoldOffTimer (void);
 #endif
 
 //static eBTRMgrRet btrMgr_SetDiscoveryFilter (BTRMGR_DiscoveryHandle_t* ahdiscoveryHdl, BTRMGR_ScanFilter_t aeScanFilterType, void* aFilterValue);
@@ -440,6 +444,7 @@ static gboolean btrmgr_DisconnectDeviceTimerCb (gpointer gptr);
 static gboolean btrMgr_CheckDisconnectionStatus (gpointer gptr);
 static gboolean btrMgr_PostOutOfRangeHoldOffTimerCb(gpointer user_data);
 static gboolean btrMgr_PostDeviceFoundEvtTimerCb (gpointer user_data);
+static gboolean btrMgr_ClearLastPairedStatus(gpointer user_data);
 #ifdef RDKTV_PERSIST_VOLUME_SKY
 static gboolean btrMgr_SetVolumeHoldOffTimerCb (gpointer gptr);
 static gboolean ResetVolumeUpdateFlagCb(gpointer data);
@@ -952,6 +957,25 @@ btrMgr_ClearDisconnectStatusHoldOffTimer (void)
     if (gDisconnTimeoutRef) {
         BTRMGRLOG_DEBUG ("Cancelling Disconnect Status HoldOff Timer Session : %u\n",gDisconnTimeoutRef);
         g_source_destroy(g_main_context_find_source_by_id(gmainContext,gDisconnTimeoutRef));
+    }
+}
+
+static inline void
+btrMgr_SetLastPairedDeviceStatusHoldOffTimer (void)
+{
+    GSource* source = g_timeout_source_new(BTRMGR_CLEAR_LAST_PAIRED_STATUS_INTERVAL * 1000);
+    g_source_set_priority(source, G_PRIORITY_DEFAULT);
+    g_source_set_callback(source, (GSourceFunc)btrMgr_ClearLastPairedStatus, NULL, NULL);
+    gLastPairedTimeoutRef = g_source_attach(source,(void *)gmainContext);
+    BTRMGRLOG_INFO("Clear Last Paired status timeout - %u TimeOutRef - %u\n",BTRMGR_CLEAR_LAST_PAIRED_STATUS_INTERVAL,gLastPairedTimeoutRef);
+}
+
+static inline void
+btrMgr_ClearLastPairedDeviceStatusHoldOffTimer (void)
+{
+    if (gLastPairedTimeoutRef) {
+        BTRMGRLOG_DEBUG ("Cancelling Last Paired Status HoldOff Timer Session : %u\n",gLastPairedTimeoutRef);
+        g_source_destroy(g_main_context_find_source_by_id(gmainContext,gLastPairedTimeoutRef));
     }
 }
 
@@ -3304,6 +3328,12 @@ static gboolean btrMgr_GetDeviceDisconnectStatusCb(gpointer user_data)
     return G_SOURCE_CONTINUE;
 }
 
+static gboolean btrMgr_ClearLastPairedStatus(gpointer user_data)
+{
+    ghBTRMgrDevHdlLastPaired = 0;
+    return G_SOURCE_REMOVE;
+}
+
 #ifdef LE_MODE
 static gboolean btrMgr_BatteryTriggerStartNotify(gpointer user_data)
 {
@@ -4849,6 +4879,11 @@ BTRMGR_PairDevice (
 
     if(lenBTRCoreDevTy == enBTRCoreHID){
         ghBTRMgrDevHdlPairingInProgress = ahBTRMgrDevHdl;
+        if ((ghBTRMgrDevHdlLastPaired == ahBTRMgrDevHdl) && (gLastPairedTimeoutRef != 0)) {
+            ghBTRMgrDevHdlLastPaired = 0;
+            btrMgr_ClearLastPairedDeviceStatusHoldOffTimer();
+        }
+
         bIsPS4 = btrMgr_IsPS4Gamepad(ahBTRMgrDevHdl);
     }
 
@@ -4932,7 +4967,6 @@ BTRMGR_PairDevice (
                 gConnPairCompRstTimeOutRef = 0;
             }
 
-            ghBTRMgrDevHdlLastPaired = ahBTRMgrDevHdl;
             gPairCompRstTimeOutCbData = 0; // TODO: Change when this entire file is made re-entrant
 
             GSource* source = g_timeout_source_new(BTRMGR_DEVPAIR_HANDLE_RESET_TIME * 1000);
@@ -4980,6 +5014,8 @@ BTRMGR_PairDevice (
             stDeviceInfo.pcDeviceName, stDeviceInfo.ui32DevClassBtSpec, stDeviceInfo.ui16DevAppearanceBleSpec,
             stDeviceInfo.ui32ModaliasVendorId, stDeviceInfo.ui32ModaliasProductId, stDeviceInfo.ui32ModaliasDeviceId);
             BTRMGRLOG_ERROR ("pairing failed device MAC %s\n",stDeviceInfo.pcDeviceAddress);
+            ghBTRMgrDevHdlLastPaired = ahBTRMgrDevHdl;
+            btrMgr_SetLastPairedDeviceStatusHoldOffTimer();
         }
         if (stDeviceInfo.ui32ModaliasProductId == BTRMGR_XBOX_ELITE_PRODUCT_ID && stDeviceInfo.ui32ModaliasVendorId == BTRMGR_XBOX_ELITE_VENDOR_ID && stDeviceInfo.ui32ModaliasDeviceId == BTRMGR_XBOX_ELITE_DEFAULT_FIRMWARE && stDeviceInfo.bDeviceConnected == 1) {
             BTRMGRLOG_INFO("Disconnecting the connection for xbox elite ....\n");
@@ -8759,7 +8795,6 @@ btrMgr_PairCompleteRstTimerCb (
         BTRMGRLOG_WARN ("CB context received NULL arg!\n");
     }
 
-    ghBTRMgrDevHdlLastPaired    = 0;
     gConnPairCompRstTimeOutRef  = 0;
     ghBTRMgrDevHdlPairingInProgress = 0;
 
@@ -8987,6 +9022,18 @@ btrMgr_DeviceStatusCb (
             if ((p_StatusCB->eDeviceType == enBTRCoreHID) ||
                 (p_StatusCB->eDeviceType == enBTRCoreMobileAudioIn) ||
                 (p_StatusCB->eDeviceType == enBTRCorePCAudioIn)) {
+
+                if ((p_StatusCB->eDeviceType == enBTRCoreHID) &&
+                    (p_StatusCB->deviceId == ghBTRMgrDevHdlLastPaired) &&
+                    (p_StatusCB->ui16DevAppearanceBleSpec == BTRMGR_HID_GAMEPAD_LE_APPEARANCE)) {
+                    if (BTRCore_UnPairDevice(ghBTRCoreHdl, ghBTRMgrDevHdlLastPaired) != enBTRCoreSuccess) {
+                        BTRMGRLOG_ERROR ("Failed to Unpair - %llu\n", ghBTRMgrDevHdlLastPaired);
+                    }
+                    ghBTRMgrDevHdlLastPaired = 0;
+                    btrMgr_ClearLastPairedDeviceStatusHoldOffTimer();
+                    BTRMGRLOG_INFO("Unpaired the last pairing failed device ...\n");
+                    break;
+                }
 
                 btrMgr_GetDiscoveredDevInfo (p_StatusCB->deviceId, &lstEventMessage.m_discoveredDevice);
 
