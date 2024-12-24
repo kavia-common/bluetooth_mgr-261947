@@ -2698,7 +2698,6 @@ btrMgr_ConnectToDevice (
     int                 i32PairDevIdx       = 0;
     unsigned int        ui32retryIdx        = aui32ConnectRetryIdx + 1;
     enBTRCoreDeviceType lenBTRCoreDeviceType= enBTRCoreUnknown;
-    BOOLEAN lbtriggerConnectCompleteEvt     = FALSE;
 
     lenBtrMgrRet = btrMgr_PreCheckDiscoveryStatus(aui8AdapterIdx, connectAs);
 
@@ -2723,8 +2722,6 @@ btrMgr_ConnectToDevice (
         lenBTRCoreDeviceType = enBTRCoreLE;
         break;
     case BTRMGR_DEVICE_OP_TYPE_HID:
-        // Indicates that the event was already emitted from DeviceStatus_Cb
-        lbtriggerConnectCompleteEvt = btrMgr_IsDevConnected(ahBTRMgrDevHdl);
         lenBTRCoreDeviceType = enBTRCoreHID;
         ghBTRMgrDevHdlConnInProgress = ahBTRMgrDevHdl;
         break;
@@ -2834,17 +2831,15 @@ btrMgr_ConnectToDevice (
                     BTRCore_newBatteryLevelDevice(ghBTRCoreHdl);
                     gIsUserInitiated = 0;
                     ghBTRMgrDevHdlConnInProgress = 0;
-                    if (lbtriggerConnectCompleteEvt) {
-                        BTRMGR_EventMessage_t lstEventMessage;
-                        MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
+                    BTRMGR_EventMessage_t lstEventMessage;
+                    MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
 
-                        lstEventMessage.m_adapterIndex  = aui8AdapterIdx;
-                        lstEventMessage.m_eventType     = BTRMGR_EVENT_DEVICE_CONNECTION_COMPLETE;
-                        MEMCPY_S(&lstEventMessage.m_pairedDevice, sizeof(BTRMGR_PairedDevices_t), &gListOfPairedDevices.m_deviceProperty[i32PairDevIdx], sizeof(BTRMGR_PairedDevices_t));
+                    lstEventMessage.m_adapterIndex  = aui8AdapterIdx;
+                    lstEventMessage.m_eventType     = BTRMGR_EVENT_DEVICE_CONNECTION_COMPLETE;
+                    MEMCPY_S(&lstEventMessage.m_pairedDevice, sizeof(BTRMGR_PairedDevices_t), &gListOfPairedDevices.m_deviceProperty[i32PairDevIdx], sizeof(BTRMGR_PairedDevices_t));
 
-                        if (gfpcBBTRMgrEventOut) {
-                            gfpcBBTRMgrEventOut(lstEventMessage); /*  Post a callback */
-                        }
+                    if (gfpcBBTRMgrEventOut) {
+                        gfpcBBTRMgrEventOut(lstEventMessage); /*  Post a callback */
                     }
                 }
                 else {
