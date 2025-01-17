@@ -10236,7 +10236,16 @@ btrMgr_MediaStatusCb (
         case eBTRCoreMediaPlyrDelay:
             lstEventMessage.m_eventType = BTRMGR_EVENT_MEDIA_PLAYER_DELAY;
             lstEventMessage.m_mediaInfo.m_mediaPlayerDelay = mediaStatus->m_mediaPlayerDelay;
-            btrMgr_UpdateDynamicDelay(mediaStatus->m_mediaPlayerDelay);
+            stBTRCoreBTDevice   pstMediaDeviceInfo;
+            MEMSET_S(&pstMediaDeviceInfo, sizeof(pstMediaDeviceInfo), 0, sizeof(pstMediaDeviceInfo));
+            btrMgr_GetDeviceDetails (mediaStatusCB->deviceId, &pstMediaDeviceInfo);
+            if (!strstr(pstMediaDeviceInfo.pcDeviceName, "Lindy"))
+            {
+                btrMgr_UpdateDynamicDelay(mediaStatus->m_mediaPlayerDelay);
+            }
+            else {
+                BTRMGRLOG_INFO("Refusing dynamic delay requst for Lindy device\n");
+            }
             break;
         case eBTRCoreMediaElementInScope:
             switch (mediaStatus->m_mediaElementInfo.eAVMedElementType) {
