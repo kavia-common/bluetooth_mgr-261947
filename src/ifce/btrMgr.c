@@ -9388,6 +9388,12 @@ btrMgr_DeviceStatusCb (
                     if ((lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID) ||
                         (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID_GAMEPAD)) {
                         lstEventMessage.m_pairedDevice.m_deviceType = BTRMGR_DEVICE_TYPE_HID;
+                        /*Skipped posting the connection completion event here if the device tries to
+                        *auto-connect post disconnection from UI. Based on the connect wrapper initiated
+                        *from UI, the connection completion event will be posted*/
+                        if(p_StatusCB->eDevicePrevState == enBTRCoreDevStDisconnected)
+                        break;
+
                         BTRMGRLOG_WARN ("Sending Event for HID \n");
                         btrMgr_SetDevConnected(lstEventMessage.m_pairedDevice.m_deviceHandle, 1);
                         BTRCore_newBatteryLevelDevice(ghBTRCoreHdl);
