@@ -77,6 +77,8 @@
 #define BTMGR_AVDTP_SUSPEND_MAX_RETRIES 3
 #define BTRMGR_DISCOVERY_HOLD_OFF_TIME      120
 #define BTRMGR_UNITACTIVATION_STATUS_CHECK_TIME_INTERVAL 20
+#define BTRMGR_REMOTE_CONTROL_APPEARANCE 0x0180
+#define BTRMGR_REMOTE_UUID_LENGTH 36
 #define BTRMGR_MODELINE_MAX_LEN 38
 
 #define BTRMGR_BATTERY_DISCOVERY_TIMEOUT             360
@@ -264,6 +266,14 @@ static volatile guint                   gdeviceActstChangeTimeOutRef = 0;
 static volatile guint                   gProvisionNotifyTimerHdl     = 0;
 static char                             gPrePropertyValue[BTRMGR_MAX_STR_LEN]   = {'\0'};
 #endif
+
+static char * BTRMGR_REMOTE_UUID_VALUES[] = {
+    "0000f800-bdf0-407c-aaff-d09967f31acd",
+    "0000f801-bdf0-407c-aaff-d09967f31acd",
+    "0000f802-bdf0-407c-aaff-d09967f31acd",
+    "0000f803-bdf0-407c-aaff-d09967f31acd",
+    NULL
+};
 
 BTRMGR_LeCustomAdvertisement_t stCoreCustomAdv =
 {
@@ -3948,6 +3958,27 @@ BTRMGR_Init (
     return lenBtrMgrResult;
 }
 
+static BOOLEAN btrMgr_IsDeviceRdkRcu(
+    char * pcUUID,
+    unsigned short ui16Appearance
+) {
+    unsigned char i;
+    if (pcUUID == NULL) {
+        BTRMGRLOG_ERROR("Received NULL UUID\n");
+        return FALSE;
+    }
+    if (ui16Appearance == BTRMGR_REMOTE_CONTROL_APPEARANCE) {
+        BTRMGRLOG_ERROR("Device appearance is remote control\n");
+        return TRUE;
+    }
+    for (i = 0; BTRMGR_REMOTE_UUID_VALUES[i] != NULL; i++) {
+        if(!strncmp(pcUUID, BTRMGR_REMOTE_UUID_VALUES[i], BTRMGR_REMOTE_UUID_LENGTH)) {
+            BTRMGRLOG_ERROR("Device UUID matches remote control\n");
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
 
 BTRMGR_Result_t
 BTRMGR_DeInit (
@@ -3960,6 +3991,7 @@ BTRMGR_DeInit (
     unsigned short                  ui16LoopIdx       = 0;
     BTRMGR_ConnectedDevicesList_t   lstConnectedDevices;
     unsigned int                    ui32sleepTimeOut = 1;
+    unsigned char i;
 
 
     if (btrMgr_isTimeOutSet()) {
@@ -3984,9 +4016,11 @@ BTRMGR_DeInit (
             enBTRCoreDeviceClass    lenBtrCoreDevCl = enBTRCore_DC_Unknown;
 
             BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, lstConnectedDevices.m_deviceProperty[ui16LoopIdx].m_deviceHandle, &lenBtrCoreDevTy, &lenBtrCoreDevCl);
-            if (BTRCore_DisconnectDevice(ghBTRCoreHdl, lstConnectedDevices.m_deviceProperty[ui16LoopIdx].m_deviceHandle, lenBtrCoreDevTy) != enBTRCoreSuccess) {
+          for (i=0; i < lstConnectedDevices.m_deviceProperty[ui16LoopIdx].m_serviceInfo.m_numOfService; i++){
+            if (!btrMgr_IsDeviceRdkRcu(lstConnectedDevices.m_deviceProperty[ui16LoopIdx].m_serviceInfo.m_uuidInfo[i].m_uuid, lstConnectedDevices.m_deviceProperty[ui16LoopIdx].m_ui16DevAppearanceBleSpec)){
+               if (BTRCore_DisconnectDevice(ghBTRCoreHdl, lstConnectedDevices.m_deviceProperty[ui16LoopIdx].m_deviceHandle, lenBtrCoreDevTy) != enBTRCoreSuccess) {
                 BTRMGRLOG_ERROR ("Failed to Disconnect - %llu\n", lstConnectedDevices.m_deviceProperty[ui16LoopIdx].m_deviceHandle);
-            }
+               }
 
             do {
                 unsigned int ui32sleepIdx = 2;
@@ -3996,7 +4030,9 @@ BTRMGR_DeInit (
                     lenBtrCoreRet = BTRCore_GetDeviceDisconnected(ghBTRCoreHdl, lstConnectedDevices.m_deviceProperty[ui16LoopIdx].m_deviceHandle, lenBtrCoreDevTy);
                 } while ((lenBtrCoreRet != enBTRCoreSuccess) && (--ui32sleepIdx));
             } while (--ui32confirmIdx);
+          }
         }
+      }
     }
 
     if (gConnPwrStChangeTimeOutRef) {
