@@ -3955,8 +3955,6 @@ BTRMGR_Init (
         return BTRMGR_RESULT_GENERIC_FAILURE;
     }
 
-    isDeinitInProgress = TRUE;
-
     return lenBtrMgrResult;
 }
 
@@ -3995,6 +3993,7 @@ BTRMGR_DeInit (
     unsigned int                    ui32sleepTimeOut = 1;
     unsigned char i;
 
+    isDeinitInProgress = TRUE;
 
     if (btrMgr_isTimeOutSet()) {
         btrMgr_ClearDiscoveryHoldOffTimer();
