@@ -180,6 +180,7 @@ static BTRMgrDeviceHandle               ghBTRMgrDevHdlConnInProgress = 0;
 #ifdef RDKTV_PERSIST_VOLUME_SKY
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlVolSetupInProgress = 0;
 #endif
+static gboolean                         isDeinitInProgress = FALSE;
 
 static BTRMGR_DiscoveryHandle_t         ghBTRMgrDiscoveryHdl;
 static BTRMGR_DiscoveryHandle_t         ghBTRMgrBgDiscoveryHdl;
@@ -3954,6 +3955,7 @@ BTRMGR_Init (
         return BTRMGR_RESULT_GENERIC_FAILURE;
     }
 
+    isDeinitInProgress = TRUE;
 
     return lenBtrMgrResult;
 }
@@ -10249,7 +10251,8 @@ btrMgr_ConnectionInAuthenticationCb (
             ((BTRMGR_XBOX_ELITE_VENDOR_ID == MVendorId && BTRMGR_XBOX_ELITE_PRODUCT_ID == ui32MProductId) ||
             (BTRMGR_XBOX_GAMESIR_VENDOR_ID == MVendorId && BTRMGR_XBOX_GAMESIR_PRODUCT_ID == ui32MProductId) ||
             (BTRMGR_NINTENDO_GAMESIR_VENDOR_ID == MVendorId && BTRMGR_NINTENDO_GAMESIR_PRODUCT_ID == ui32MProductId) ||
-            (BTRMGR_XBOX_ADAPTIVE_VENDOR_ID == MVendorId && BTRMGR_XBOX_ADAPTIVE_PRODUCT_ID == ui32MProductId)))) {
+            (BTRMGR_XBOX_ADAPTIVE_VENDOR_ID == MVendorId && BTRMGR_XBOX_ADAPTIVE_PRODUCT_ID == ui32MProductId))) &&
+            isDeinitInProgress != TRUE) {
 
             if (apstConnCbInfo->stKnownDevice.tDeviceId != ghBTRMgrDevHdlPairingInProgress &&
                 apstConnCbInfo->stKnownDevice.tDeviceId != ghBTRMgrDevHdlConnInProgress) {
