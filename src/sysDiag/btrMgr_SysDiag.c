@@ -68,6 +68,7 @@ extern rbusHandle_t    rbusHandle;
 typedef struct _stBTRMgrSDHdl {
 #ifdef BTR_SYS_DIAG_IARM_ENABLE
     IARM_Bus_PWRMgr_PowerState_t    _powerState;
+    bool                         registeredPowerCb;
 #endif
     stBTRMgrSysDiagStatus           lstBtrMgrSysDiagStat;
     fPtr_BTRMgr_SD_StatusCb         fpcBSdStatus;
@@ -211,6 +212,7 @@ BTRMgr_SD_Init (
     sDHandle->lstBtrMgrSysDiagStat.enSysDiagChar = BTRMGR_SYS_DIAG_UNKNOWN;
 #ifdef BTR_SYS_DIAG_IARM_ENABLE
     sDHandle->_powerState = IARM_BUS_PWRMGR_POWERSTATE_OFF;
+    sDHandle->registeredPowerCb = FALSE;
 #endif
     sDHandle->fpcBSdStatus= afpcBSdStatus;
     sDHandle->pvcBUserData= apvUserData;
@@ -226,8 +228,14 @@ BTRMgr_SD_DeInit (
     tBTRMgrSDHdl hBTRMgrSdHdl
 ) {
     stBTRMgrSDHdl*  pstBtrMgrSdHdl = (stBTRMgrSDHdl*)hBTRMgrSdHdl;
-
     if (NULL != pstBtrMgrSdHdl) {
+#ifdef BTR_SYS_DIAG_IARM_ENABLE
+        if (pstBtrMgrSdHdl->registeredPowerCb)
+        {
+            pstBtrMgrSdHdl->registeredPowerCb = FALSE;
+            IARM_Bus_UnRegisterEventHandler(IARM_BUS_PWRMGR_NAME, IARM_BUS_PWRMGR_EVENT_MODECHANGED);
+        }
+#endif //BTR_SYS_DIAG_IARM_ENABLE
         gpstSDHandle = NULL;
         free((void*)pstBtrMgrSdHdl);
         pstBtrMgrSdHdl = NULL;
@@ -583,15 +591,22 @@ BTRMGR_SD_GetData (
                 strncpy(pstBtrMgrSdHdl->lstBtrMgrSysDiagStat.pcSysDiagRes, aData, BTRMGR_STR_LEN_MAX - 1);
                 pstBtrMgrSdHdl->_powerState = param.curState;
 
-                if (param.curState != IARM_BUS_PWRMGR_POWERSTATE_ON) {
-                    BTRMGRLOG_WARN("BTRMGR_SYS_DIAG_POWERSTATE PWRMGR :%d - %s\n", param.curState, aData);
+                BTRMGRLOG_WARN("BTRMGR_SYS_DIAG_POWERSTATE PWRMGR :%d - %s\n", param.curState, aData);
+                if (!pstBtrMgrSdHdl->registeredPowerCb)
+                {
+                    pstBtrMgrSdHdl->registeredPowerCb = TRUE;
                     IARM_Bus_RegisterEventHandler(IARM_BUS_PWRMGR_NAME, IARM_BUS_PWRMGR_EVENT_MODECHANGED, btrMgr_SysDiag_powerModeChangeCb);
                 }
+                
             }
             else {
                 BTRMGRLOG_DEBUG("BTRMGR_SYS_DIAG_POWERSTATE Failure : Return code is %d\n", res);
                 /* In case of Failure to call GetPowerState registet the event handler anyway */
-                IARM_Bus_RegisterEventHandler(IARM_BUS_PWRMGR_NAME, IARM_BUS_PWRMGR_EVENT_MODECHANGED, btrMgr_SysDiag_powerModeChangeCb);
+                if (!pstBtrMgrSdHdl->registeredPowerCb)
+                    {
+                        pstBtrMgrSdHdl->registeredPowerCb = TRUE;
+                        IARM_Bus_RegisterEventHandler(IARM_BUS_PWRMGR_NAME, IARM_BUS_PWRMGR_EVENT_MODECHANGED, btrMgr_SysDiag_powerModeChangeCb);
+                    }
                 rc = eBTRMgrFailure;
             }
 #else
@@ -741,8 +756,17 @@ btrMgr_SysDiag_powerModeChangeCb (
                 gpstSDHandle->lstBtrMgrSysDiagStat.enSysDiagChar = BTRMGR_SYS_DIAG_POWERSTATE;
 
 
-                if (gpstSDHandle->_powerState != param->data.state.newState && (param->data.state.newState != IARM_BUS_PWRMGR_POWERSTATE_ON && param->data.state.newState != IARM_BUS_PWRMGR_POWERSTATE_STANDBY_LIGHT_SLEEP)) {
-                    BTRMGRLOG_WARN("BTRMGR_SYS_DIAG_POWERSTATE - Device is being suspended\n");
+                if (gpstSDHandle->_powerState != param->data.state.newState && (param->data.state.newState == IARM_BUS_PWRMGR_POWERSTATE_STANDBY || param->data.state.newState == IARM_BUS_PWRMGR_POWERSTATE_STANDBY_LIGHT_SLEEP || param->data.state.newState == IARM_BUS_PWRMGR_POWERSTATE_STANDBY_DEEP_SLEEP)) {
+                    BTRMGRLOG_WARN("BTRMGR_SYS_DIAG_POWERSTATE - Device is being suspended: %s\n", gpstSDHandle->lstBtrMgrSysDiagStat.pcSysDiagRes);
+                    if (gpstSDHandle->fpcBSdStatus) {
+                        stBTRMgrSysDiagStatus   lstBtrMgrSysDiagStat;
+                        eBTRMgrRet              leBtrMgrSdRet = eBTRMgrSuccess;
+
+                        MEMCPY_S(&lstBtrMgrSysDiagStat, sizeof(stBTRMgrSysDiagStatus), &gpstSDHandle->lstBtrMgrSysDiagStat, sizeof(stBTRMgrSysDiagStatus));
+                        if ((leBtrMgrSdRet = gpstSDHandle->fpcBSdStatus(&lstBtrMgrSysDiagStat, gpstSDHandle->pvcBUserData)) != eBTRMgrSuccess) {
+                            BTRMGRLOG_ERROR("BTRMGR_SYS_DIAG_POWERSTATE - Device suspended - NOT PROCESSED\n");
+                        }
+                    }
                 }
 
                 if (gpstSDHandle->_powerState != param->data.state.newState && param->data.state.newState == IARM_BUS_PWRMGR_POWERSTATE_ON) {
